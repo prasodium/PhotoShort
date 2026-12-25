@@ -206,6 +206,7 @@ class MainWindow(QMainWindow):
         self.duplicates.deleted.connect(self._on_duplicates_deleted)
         self.groups = GroupsWidget(self.thumbs)
         self.groups.export_requested.connect(self.start_export)
+        self.groups.edited.connect(self._on_review_edited)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self.summary, "Summary")
@@ -238,6 +239,12 @@ class MainWindow(QMainWindow):
         self.export_action.setEnabled(False)
         undo = QAction("Undo an export…", self)
         undo.triggered.connect(self.undo_export)
+        self.save_review = QAction("Save review…", self, shortcut=QKeySequence.StandardKey.Save)
+        self.save_review.triggered.connect(self.groups.save_review)
+        self.open_review = QAction("Open review…", self, shortcut="Ctrl+Shift+O")
+        self.open_review.triggered.connect(self.groups.open_review)
+        for action in (self.save_review, self.open_review):
+            action.setEnabled(False)
         self.visual_action = QAction("Use visual similarity (AI)", self, checkable=True)
         self.visual_action.setChecked(
             self.qsettings.value("use_visual", self.settings.visual.enabled, bool)
@@ -252,7 +259,8 @@ class MainWindow(QMainWindow):
         quit_action = QAction("Quit", self, shortcut=QKeySequence.StandardKey.Quit)
         quit_action.triggered.connect(self.close)
         actions = (
-            open_action, None, self.export_action, undo, None, self.save_csv, self.save_json,
+            open_action, None, self.save_review, self.open_review, None,
+            self.export_action, undo, None, self.save_csv, self.save_json,
             None, self.visual_action, rescan, None, quit_action,
         )  # fmt: skip
         for action in actions:
@@ -281,7 +289,25 @@ class MainWindow(QMainWindow):
             self.folder_edit.setText(folder)
             self.qsettings.setValue("last_folder", folder)
 
+    def _discard_edits_ok(self, why: str) -> bool:
+        """Ask before an action would throw away review edits. True when it may go ahead."""
+        if not self.groups.is_edited:
+            return True
+        answer = QMessageBox.question(
+            self, "Discard your review edits?",
+            f"{why}\n\nThis replaces the {len(self.groups.editor.history)} edit(s) you made "
+            "in the Groups tab. Use File → Save review first to keep them.",
+            QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )  # fmt: skip
+        return answer == QMessageBox.StandardButton.Discard
+
+    def _on_review_edited(self) -> None:
+        self.grouping = self.groups.grouping
+
     def start_scan(self, use_cache: bool = True) -> None:
+        if not self._discard_edits_ok("Scanning again groups the photos from scratch."):
+            return
         folder = self.folder_edit.text()
         if not folder or not Path(folder).is_dir():
             self.choose_folder()
@@ -355,17 +381,21 @@ class MainWindow(QMainWindow):
             f"({result.cache_hits} from cache)"
         )
 
-    def _regroup(self) -> None:
+    def _regroup(self, why: str = "") -> None:
         if self.result is None or self.result.cancelled:
             self.grouping = None
             self.export_action.setEnabled(False)
             return
+        if why and not self._discard_edits_ok(why):
+            return  # keep the user's edited groups
         self.grouping = group_photos(
             self.result.records, self.result.duplicate_sets, self.settings, self.features,
             self.label_space,
         )  # fmt: skip
-        self.groups.set_data(self.result, self.grouping)
+        self.groups.set_data(self.result, self.grouping, self.settings.events.reliable_time)
         self.export_action.setEnabled(True)
+        for action in (self.save_review, self.open_review):
+            action.setEnabled(True)
 
     # --- visual stage (step 3) -------------------------------------------------------------
 
@@ -425,7 +455,7 @@ class MainWindow(QMainWindow):
         self.result.duplicate_sets = visual.duplicate_sets
         self.duplicates.set_data(visual.duplicate_sets, self.result.record_by_path())
         self.record_model.set_records(self.result.records, label_by_path(visual.duplicate_sets))
-        self._regroup()
+        self._regroup("Visual similarity is ready and can regroup the photos.")
         masked = sum(f.masked for f in visual.features.values())
         self.progress.setRange(0, 1)
         self.progress.setValue(1)
@@ -447,7 +477,7 @@ class MainWindow(QMainWindow):
         elif not on and self.features is not None:
             self.features = None
             self.label_space = None
-            self._regroup()
+            self._regroup("Turning visual similarity off regroups by time and place only.")
 
     def _on_duplicates_deleted(self, deletion) -> None:
         """Files moved to the Trash are no longer part of the folder: regroup without them."""
@@ -458,7 +488,10 @@ class MainWindow(QMainWindow):
         self.record_model.set_records(
             self.result.records, label_by_path(self.result.duplicate_sets)
         )
-        self._regroup()
+        if self.groups.is_edited:
+            self.groups.remove_paths(gone)  # keep the review edits
+        else:
+            self._regroup()
 
     # --- export -------------------------------------------------------------------------
 
@@ -583,6 +616,23 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if self.groups.is_edited and not self.groups.saved:
+            answer = QMessageBox.question(
+                self, "Quit without saving the review?",
+                "Your edits in the Groups tab are not saved. Save them with File → Save review "
+                "to continue later.",
+                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
+                | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Save,
+            )  # fmt: skip
+            if answer == QMessageBox.StandardButton.Cancel:
+                event.ignore()
+                return
+            if answer == QMessageBox.StandardButton.Save:
+                self.groups.save_review()
+                if not self.groups.saved:
+                    event.ignore()
+                    return
         for worker in (self.worker, self.visual_worker, self.export_worker):
             if worker:
                 worker.cancel()

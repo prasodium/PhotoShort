@@ -77,3 +77,63 @@ def test_groups_tab_and_export_preview(window, tmp_path, settings):
     dialog.folder.setText(result.root)  # the input folder is refused
     dialog.refresh()
     assert dialog.plan is None and not dialog.go.isEnabled()
+
+
+def test_review_edits_move_rename_undo(window, monkeypatch, tmp_path):
+    from PySide6.QtCore import QMimeData
+    from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+    from photo_sorter.ui.groups_view import GROUP_ROLE, PATHS_MIME
+
+    win, _result = window
+    groups = win.groups
+    tree = groups.tree
+    events = [g for g in win.grouping.groups if g.kind.value == "event"]
+    source, target = events[0], events[-1]
+    assert source is not target
+
+    def item_for(group_id):
+        for i in range(tree.topLevelItemCount()):
+            top = tree.topLevelItem(i)
+            for it in [top, *(top.child(j) for j in range(top.childCount()))]:
+                if it.data(0, GROUP_ROLE) == group_id:
+                    return it
+        raise AssertionError(group_id)
+
+    # The grid offers selected photos as a drag of their paths.
+    tree.setCurrentItem(item_for(source.id))
+    groups.grid.item(0).setSelected(True)
+    mime = groups.grid.mimeData(groups.grid.selectedItems())
+    assert isinstance(mime, QMimeData) and mime.hasFormat(PATHS_MIME)
+    path = bytes(mime.data(PATHS_MIME)).decode()
+
+    # Dropping on a folder moves the photo (the drop handler emits this signal).
+    tree.photos_dropped.emit([path], target.id)
+    assert win.grouping.assignments[path].group_id == target.id
+    assert groups.is_edited and groups.undo_action.isEnabled()
+
+    # Rename through the dialog; the UI and the export grouping follow.
+    tree.setCurrentItem(item_for(target.id))
+    tree.clearSelection()
+    item_for(target.id).setSelected(True)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("My trip", True))
+    groups.rename_selected()
+    assert win.grouping.group(target.id).folder.endswith("My trip")
+
+    groups.undo()
+    groups.undo()
+    assert win.grouping.assignments[path].group_id != target.id
+    assert not groups.is_edited and groups.redo_action.isEnabled()
+
+    # Save the review; then closing must not ask again.
+    groups.redo()
+    monkeypatch.setattr(
+        "photo_sorter.ui.groups_view.QFileDialog.getSaveFileName",
+        lambda *a, **k: (str(tmp_path / "review.json"), ""),
+    )
+    groups.save_review()
+    assert (tmp_path / "review.json").is_file() and groups.saved
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: asked.append(a) or 0)
+    win.close()
+    assert asked == []
