@@ -1,4 +1,7 @@
-"""Draw the app icon (three stacked photos dropping into a folder) and save PNG, ICO, ICNS.
+"""Draw the app icon (three stacked photos dropping into a folder).
+
+Writes the Windows and macOS icons to packaging/icons/ and the 256 px PNG used by the app
+window and the Linux menu entry to src/photo_sorter/ui/icon.png.
 
     python packaging/make_icon.py
 
@@ -12,6 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(__file__).resolve().parent / "icons"
+APP_ICON = Path(__file__).resolve().parents[1] / "src" / "photo_sorter" / "ui" / "icon.png"
 S = 1024
 
 
@@ -49,11 +53,10 @@ def draw() -> Image.Image:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     icon = draw()
-    icon.save(OUT / "icon.png")
     icon.save(OUT / "icon.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
     icon.save(OUT / "icon.icns")
-    icon.resize((256, 256), Image.Resampling.LANCZOS).save(OUT / "icon-256.png")
-    print("wrote", ", ".join(sorted(p.name for p in OUT.iterdir())))
+    icon.resize((256, 256), Image.Resampling.LANCZOS).save(APP_ICON)
+    print("wrote icon.ico, icon.icns and", APP_ICON)
 
 
 if __name__ == "__main__":

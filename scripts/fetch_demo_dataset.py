@@ -2,7 +2,7 @@
 
 Two modes:
 
-    python scripts/fetch_demo_dataset.py discover   # choose files, write data/demo_dataset.json
+    python scripts/fetch_demo_dataset.py discover   # choose files, write scripts/demo_dataset.json
     python scripts/fetch_demo_dataset.py build OUT  # download those files and build the scenario
 
 ``build`` writes a folder that looks like a real mixed photo folder (camera photos with
@@ -33,7 +33,7 @@ from pathlib import Path
 
 USER_AGENT = "PhotoSorterDemoFetcher/0.1 (open-source demo dataset script)"
 API = "https://commons.wikimedia.org/w/api.php"
-LIST_FILE = Path(__file__).resolve().parents[1] / "data" / "demo_dataset.json"
+LIST_FILE = Path(__file__).resolve().parent / "demo_dataset.json"
 PER_SCENE = 12
 WIDTH = 1280
 ALLOWED = re.compile(r"^(CC0|Public domain|CC BY(-SA)? \d\.\d)", re.I)

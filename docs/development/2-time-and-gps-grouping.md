@@ -1,4 +1,4 @@
-# Step 2 notes: time and GPS grouping, safe export
+# Step 2: time and GPS grouping, safe export
 
 ## New modules
 

@@ -51,5 +51,5 @@ data snapshot is from 2015, and it starts worker processes, which complicates in
 ## Demo dataset
 
 108 photos from Wikimedia Commons under CC BY, CC BY-SA and CC0 licences. The list with
-author, licence and source of every file is `data/demo_dataset.json`; the build script
+author, licence and source of every file is `scripts/demo_dataset.json`; the build script
 writes a full `CREDITS.md` next to the images. Images are not stored in the repository.
