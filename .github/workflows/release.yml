@@ -48,7 +48,7 @@ jobs:
       - run: pip install -e . -r packaging/requirements.txt
       - name: Build, smoke-test and package
         run: python packaging/build.py --smoke-test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.os }}
           path: dist/release/*
