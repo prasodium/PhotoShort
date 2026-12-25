@@ -4,7 +4,8 @@ photo-sorter                      open the app
 photo-sorter scan FOLDER          step 1 without the interface (for benchmarks and CI)
 photo-sorter export FOLDER OUT    group and copy (shows a dry run unless --yes)
 photo-sorter undo OUT             remove the copies an export made (dry run unless --yes)
-photo-sorter evaluate FOLDER LABELS.csv   compare grouping methods with hand labels
+photo-sorter label-template FOLDER OUT.csv   pick photos to label by hand
+photo-sorter evaluate FOLDER LABELS.csv   score grouping against hand labels (--tune)
 photo-sorter make-demo FOLDER     write the synthetic demo folder
 """
 
@@ -90,42 +91,123 @@ def _visual(analysis, settings, args):
 
 
 def run_evaluate(args: argparse.Namespace) -> int:
-    import csv
-
+    """Score grouping methods against hand labels; optionally tune on half the events."""
+    from photo_sorter.core import paths
+    from photo_sorter.core.cache import AnalysisCache
     from photo_sorter.core.evaluation import (
         TABLE_HEADER,
+        name_scores,
         predicted_labels,
+        read_truth,
         score,
+        split_by_event,
+        tune,
         visual_only_grouping,
+        with_params,
     )
     from photo_sorter.core.grouping import group_photos
     from photo_sorter.core.pipeline import analyze_folder
 
     settings = _settings()
     root = args.folder.resolve()
-    with open(args.labels, newline="", encoding="utf-8") as handle:
-        truth = {
-            str((root / row["path"]).resolve()): row["event"] for row in csv.DictReader(handle)
-        }
-    analysis = analyze_folder(root, settings)
+    truth = read_truth(args.labels, root)
+    cache = None if args.no_cache else AnalysisCache(paths.analysis_cache_file())
+    analysis = analyze_folder(root, settings, cache=cache)
     analysis.records = [r for r in analysis.records if r.path in truth]
-    paths_ = [r.path for r in analysis.records]
-    labels = [truth[p] for p in paths_]
-    print(f"{len(paths_)} labelled photos found of {len(truth)} in {args.labels}")
-    time_gps = group_photos(analysis.records, analysis.duplicate_sets, settings)
+    found = {r.path for r in analysis.records}
+    truth = {p: t for p, t in truth.items() if p in found}
+    if len(truth) < 2:
+        print("Fewer than two labelled photos were found in the folder.", file=sys.stderr)
+        return 2
     features, label_space = _visual(analysis, settings, args)
-    print(TABLE_HEADER)
-    print(score("Time and GPS only", labels, predicted_labels(time_gps, paths_)).row())
-    if features:
-        visual = visual_only_grouping(analysis.records, features, settings)
-        print(score("Embeddings only", labels, predicted_labels(visual, paths_)).row())
-        combined = group_photos(
-            analysis.records, analysis.duplicate_sets, settings, features, label_space
+    records, dups = analysis.records, analysis.duplicate_sets
+    lines = [f"# Evaluation of {APP_NAME} {__version__}", ""]
+    lines.append(f"{len(truth)} labelled photos in {len({t.event for t in truth.values()})} "
+                 f"events, from `{args.labels.name}`.")  # fmt: skip
+
+    def table(title: str, eval_paths: list[str], cfg) -> None:
+        labels = [truth[p].event for p in eval_paths]
+        lines.extend(["", f"## {title}", "", f"{len(eval_paths)} photos.", "", TABLE_HEADER])
+        time_gps = group_photos(records, dups, cfg)
+        lines.append(
+            score("Time and GPS only", labels, predicted_labels(time_gps, eval_paths)).row()
         )
-        print(score("Combined", labels, predicted_labels(combined, paths_)).row())
-        print("\nFolder names (combined):")
+        if features:
+            visual = visual_only_grouping(records, features, cfg)
+            lines.append(
+                score("Embeddings only", labels, predicted_labels(visual, eval_paths)).row()
+            )
+        combined = group_photos(records, dups, cfg, features, label_space)
+        lines.append(score("Combined", labels, predicted_labels(combined, eval_paths)).row())
+        names = name_scores(combined, truth, eval_paths)
+        if names.label_accuracy is not None:
+            lines.append(f"\nFolder label accuracy: {names.label_accuracy:.1%} "
+                         f"({names.label_n} photos with a label column).")  # fmt: skip
+        if names.place_accuracy is not None:
+            lines.append(f"Place accuracy: {names.place_accuracy:.1%} "
+                         f"({names.place_n} photos with a place column).")  # fmt: skip
+
+    if args.tune:
+        tune_paths, test_paths = split_by_event(truth, args.tune_share, args.seed)
+        if not test_paths:
+            print("Too few events to hold some out for testing.", file=sys.stderr)
+            return 2
+        lines.append(f"Tuning on {len(tune_paths)} photos, testing on {len(test_paths)} "
+                     f"(split by event, seed {args.seed}).")  # fmt: skip
+        table("Test set, default settings", test_paths, settings)
+        result = tune(records, dups, features, truth, tune_paths, settings)
+        tuned = with_params(settings, result.params)
+        table("Test set, tuned settings", test_paths, tuned)
+        lines.extend([
+            "", "## Tuned settings", "",
+            f"Best of {result.tried} combinations on the tuning set "
+            f"(ARI {result.tune_scores.ari:.3f}). Keep them only if the test set improves; "
+            "paste into your config file to use them:", "", "```toml", result.toml(), "```",
+        ])  # fmt: skip
+    else:
+        table("All labelled photos", sorted(truth), settings)
+        combined = group_photos(records, dups, settings, features, label_space)
+        lines.extend(["", "## Folders (combined)", "", "| Folder | Photos | How it was named |",
+                      "| --- | --- | --- |"])  # fmt: skip
         for group in combined.groups:
-            print(f"  {group.folder:55} {len(group.paths):3}  {group.name_reason}")
+            lines.append(f"| `{group.folder}` | {len(group.paths)} | {group.name_reason} |")
+    text = "\n".join(lines) + "\n"
+    print(text)
+    if args.report:
+        args.report.write_text(text, "utf-8")
+        print(f"Report written to {args.report}", file=sys.stderr)
+    return 0
+
+
+def run_label_template(args: argparse.Namespace) -> int:
+    """Write a CSV of photos to label by hand for ``evaluate``."""
+    import csv
+
+    from photo_sorter.core import paths
+    from photo_sorter.core.cache import AnalysisCache
+    from photo_sorter.core.evaluation import sample_for_labelling
+    from photo_sorter.core.pipeline import analyze_folder
+
+    if args.output.exists():
+        print(f"{args.output} exists; not overwriting it.", file=sys.stderr)
+        return 2
+    settings = _settings()
+    analysis = analyze_folder(
+        args.folder, settings, cache=AnalysisCache(paths.analysis_cache_file()),
+        progress=_progress,
+    )  # fmt: skip
+    print(file=sys.stderr)
+    picked = sample_for_labelling(analysis.records, args.count, args.seed)
+    with open(args.output, "x", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["path", "event", "label", "place", "captured_at"])
+        for r in picked:
+            when = f"{r.captured_at:%Y-%m-%d %H:%M}" if r.captured_at else ""
+            writer.writerow([r.rel_path, "", "", "", when])
+    print(f"Wrote {len(picked)} photos to {args.output}.\n"
+          "Fill the event column with any name that is the same for photos of one occasion "
+          "(for example 'Puri 2024'). label and place are optional: the folder label and place "
+          "you would expect. Then run: photo-sorter evaluate FOLDER LABELS.csv --tune")  # fmt: skip
     return 0
 
 
@@ -216,7 +298,21 @@ def main(argv: list[str] | None = None) -> int:
     evaluate = sub.add_parser("evaluate", help="compare grouping methods with hand labels")
     evaluate.add_argument("folder", type=Path)
     evaluate.add_argument("labels", type=Path, help="CSV with columns path,event")
-    evaluate.add_argument("--no-cache", action="store_true", help="ignore the feature cache")
+    evaluate.add_argument("--no-cache", action="store_true", help="ignore the caches")
+    evaluate.add_argument(
+        "--tune", action="store_true", help="tune on half the events, test on the rest"
+    )
+    evaluate.add_argument(
+        "--tune-share", type=float, default=0.5, help="share of events to tune on"
+    )
+    evaluate.add_argument("--seed", type=int, default=0, help="seed for the event split")
+    evaluate.add_argument("--report", type=Path, help="also write the report as Markdown")
+
+    template = sub.add_parser("label-template", help="pick photos to label by hand")
+    template.add_argument("folder", type=Path)
+    template.add_argument("output", type=Path, help="CSV to write (never overwritten)")
+    template.add_argument("--count", type=int, default=250, help="how many photos (default 250)")
+    template.add_argument("--seed", type=int, default=0)
     for p in (export, evaluate):
         p.add_argument("--no-visual", action="store_true", help="time and GPS only (no AI)")
         p.add_argument("--device", default="auto", help="auto, cpu, cuda or mps")
@@ -232,7 +328,9 @@ def main(argv: list[str] | None = None) -> int:
     from photo_sorter.core.paths import setup_logging
 
     setup_logging(logging.DEBUG if args.verbose else logging.INFO)
-    logging.getLogger().handlers[1].setLevel(logging.WARNING)  # keep the console quiet
+    for handler in logging.getLogger().handlers:  # keep the console quiet; the log file not
+        if type(handler) is logging.StreamHandler:
+            handler.setLevel(logging.WARNING)
     if args.command is None:
         return run_gui()
     if args.command == "scan":
@@ -243,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_undo(args)
     if args.command == "evaluate":
         return run_evaluate(args)
+    if args.command == "label-template":
+        return run_label_template(args)
     from photo_sorter.demo import make_demo_folder
 
     print(make_demo_folder(args.folder).resolve())

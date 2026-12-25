@@ -54,6 +54,21 @@ SCENES: list[tuple[str, str, str | None, str | None, tuple[float, float] | None]
     ("Food (undated downloads)", "Thali", None, None, None),
 ]  # fmt: skip
 
+# What a person would expect as folder label and place: the honest target for evaluate.
+# Annapurna Base Camp and Puri are kept even though the app cannot produce them (no town
+# near the camp; no GPS at Puri), so the place score shows that limit instead of hiding it.
+EXPECTED: dict[str, tuple[str, str]] = {
+    "Nepal: Swayambhunath": ("Temple", "Kathmandu"),
+    "Nepal: Boudhanath": ("Temple", "Kathmandu"),
+    "Nepal: Phewa Lake": ("Nature", "Pokhara"),
+    "Nepal: Annapurna Base Camp": ("Trek", "Annapurna"),
+    "Kolkata: Victoria Memorial": ("Tour", "Kolkata"),
+    "Kolkata: Howrah Bridge": ("Tour", "Kolkata"),
+    "Kolkata: Dakshineswar temple": ("Temple", "Kolkata"),
+    "Puri beach trip": ("Nature", "Puri"),
+    "Food (undated downloads)": ("Food", ""),
+}
+
 
 def _get(url: str, retries: int = 6) -> bytes:
     delay = 2.0
@@ -165,11 +180,15 @@ def build(out: Path) -> None:
             else:
                 rel = f"Camera/IMG_{when:%Y%m%d_%H%M%S}.jpg"
                 img.save(out / _mk(out, rel), quality=92, exif=make_exif(when, gps, offset=None))
-            labels.append({"path": rel, "event": label, "trip": trip or ""})
+            expected_label, expected_place = EXPECTED[label]
+            labels.append({
+                "path": rel, "event": label, "trip": trip or "",
+                "label": expected_label, "place": expected_place,
+            })  # fmt: skip
             credits.append((rel, entry))
 
     with open(out / "labels.csv", "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["path", "event", "trip"])
+        writer = csv.DictWriter(handle, fieldnames=["path", "event", "trip", "label", "place"])
         writer.writeheader()
         writer.writerows(labels)
     lines = [

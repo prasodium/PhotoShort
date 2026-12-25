@@ -37,6 +37,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
   "pytest==9.2.0",
+  "pytest-cov==7.1.0",
   "ruff==0.17.8",
 ]
 
@@ -67,3 +68,10 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+
+[tool.coverage.run]
+source = ["photo_sorter"]
+omit = ["*/photo_sorter/ui/image_viewer.py"]  # interactive only; covered by hand
+
+[tool.coverage.report]
+exclude_also = ["if __name__ == .__main__.:", "if TYPE_CHECKING:"]
