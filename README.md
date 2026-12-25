@@ -403,7 +403,7 @@ CI runs lint, then the tests and a headless scan, export and undo of the demo fo
 and Linux. Pushing a `vX.Y.Z` tag runs the Release workflow: it builds and smoke-tests the installers on
 all three systems and publishes them with notes from [CHANGELOG.md](CHANGELOG.md). See
 [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and the
-[code of conduct](CODE_OF_CONDUCT.md). The notes in [`docs/`](docs) record the design decisions and experiments of each build step.
+[code of conduct](CODE_OF_CONDUCT.md). The [development notes](docs/README.md) record the design decisions and experiments of each build step.
 
 ## Licences and credits
 

@@ -1,4 +1,4 @@
-# Step 3 notes: embeddings and combined grouping
+# Step 3: embeddings and combined grouping
 
 ## Modules
 

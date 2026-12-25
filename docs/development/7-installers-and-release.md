@@ -41,7 +41,7 @@
 - **Release job:**
   - Collects the files and merges the checksums into one `SHA256SUMS.txt`.
   - Takes the notes from the matching `CHANGELOG.md` section plus
-    `docs/RELEASE_NOTES_FOOTER.md`.
+    `.github/release-notes-footer.md`.
   - Publishes with `softprops/action-gh-release`.
 
 ## Open-source files

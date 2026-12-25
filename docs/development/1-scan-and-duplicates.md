@@ -1,4 +1,4 @@
-# Step 1 notes: scan, metadata, duplicates
+# Step 1: scan, metadata and duplicates
 
 ## Changes from the suggested layout
 
