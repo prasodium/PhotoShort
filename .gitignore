@@ -20,3 +20,9 @@ Thumbs.db
 metadata_report*.csv
 metadata_report*.json
 /local/
+
+# test coverage data (contains local paths)
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
