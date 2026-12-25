@@ -96,7 +96,7 @@ def package_windows(base: str) -> list[Path]:
 def package_linux(base: str) -> list[Path]:
     folder = DIST / "PhotoSorter"
     shutil.copy(ROOT / "packaging" / "linux" / "photo-sorter.desktop", folder)
-    shutil.copy(ROOT / "packaging" / "icons" / "icon-256.png", folder / "photo-sorter.png")
+    shutil.copy(ROOT / "src" / "photo_sorter" / "ui" / "icon.png", folder / "photo-sorter.png")
     shutil.copy(ROOT / "packaging" / "linux" / "install.sh", folder)
     out = RELEASE / f"{base}.tar.gz"
     with tarfile.open(out, "w:gz") as archive:

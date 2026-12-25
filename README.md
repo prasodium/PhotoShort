@@ -17,35 +17,21 @@ originals are never moved, renamed or changed.
 
 </div>
 
-<details>
-<summary><b>Contents</b></summary>
+## Contents
 
 - [At a glance](#at-a-glance)
-- [What it does](#what-it-does)
 - [Safety rules](#safety-rules)
 - [Install](#install)
 - [Use the app](#use-the-app)
-  - [1. Scan](#1-scan)
-  - [2. Review duplicates](#2-review-duplicates)
-  - [3. Check and fix the groups](#3-check-and-fix-the-groups)
-  - [4. Export copies](#4-export-copies)
 - [Command line](#command-line)
 - [How grouping works](#how-grouping-works)
-  - [Pipeline](#pipeline)
-  - [Grouping stages](#grouping-stages)
-  - [Folder names](#folder-names)
 - [Results](#results)
-  - [Accuracy on the demo set](#accuracy-on-the-demo-set)
-  - [Speed](#speed)
-  - [Measure it on your own photos](#measure-it-on-your-own-photos)
 - [Settings](#settings)
 - [Architecture](#architecture)
 - [Privacy](#privacy)
 - [Limits](#limits)
 - [Development](#development)
 - [Licences and credits](#licences-and-credits)
-
-</details>
 
 ## At a glance
 
@@ -61,21 +47,6 @@ originals are never moved, renamed or changed.
 | **Privacy** | Runs offline. No face recognition and no names of people. The only download is the model weights, once, with your consent. |
 | **Speed** | 3,000 photos in 6.4 minutes on a laptop CPU (Apple M2, GPU not used), 53 s of which is reading the files. A second run uses the cache. |
 | **Platforms** | Windows, macOS and Linux; Python 3.11 to 3.13; PySide6 desktop app and a command line. |
-
-## What it does
-
-1. **Scans** the folder: capture date (EXIF, then file name patterns, then file date, each with a
-   confidence level), GPS, camera, size, and a perceptual hash. Unreadable files are reported, not fatal.
-2. **Finds duplicates**: exact copies and similar photos (resized, recompressed, WhatsApp copies,
-   bursts), and suggests the best copy to keep by resolution, sharpness and metadata.
-3. **Groups** photos into events by time and place, splits an event when the scene changes, merges
-   events that are the same occasion, and chains events away from home into trips. Photos without a
-   reliable date join the event they clearly look like, form their own "undated" groups, or go to
-   `_Review`.
-4. **Separates non-photos**: screenshots, documents, receipts and memes get their own folders.
-5. **Names** every folder by month, place and label.
-6. **Lets you review** and fix everything before anything is written.
-7. **Copies** into the output folder, verifies every copy, and writes a manifest.
 
 ## Safety rules
 
@@ -95,8 +66,9 @@ These are enforced in code and covered by tests:
 
 ## Install
 
-Installers for Windows, macOS and Linux are attached to each
-[release](https://github.com/prasodium/PhotoShort/releases). To run from source:
+Download the installer for your system from the
+[latest release](https://github.com/prasodium/PhotoShort/releases/latest): a `.dmg` for macOS (Apple
+silicon), a setup `.exe` or `.zip` for Windows, or a `.tar.gz` for Linux. To run from source instead:
 
 ```bash
 git clone https://github.com/prasodium/PhotoShort.git
@@ -358,7 +330,8 @@ flowchart TB
 | `src/photo_sorter/config/` | Default settings and labels |
 | `src/photo_sorter/data/` | GeoNames place snapshot |
 | `scripts/` | Rebuild the place list and the demo dataset |
-| `docs/` | Notes for each build step, licences, screenshots |
+| `packaging/` | Installer build: PyInstaller spec, build script, icons |
+| `docs/` | Licences, screenshots and development notes |
 
 ## Privacy
 
@@ -386,24 +359,15 @@ flowchart TB
 ```bash
 pip install -e ".[dev]"
 ruff check . && ruff format --check .
-pytest                                   # about 140 tests, no network, no model download
-PHOTO_SORTER_TEST_MODELS=1 pytest        # also run the real models (needs the weights)
-pytest --cov=photo_sorter                # coverage (about 81%)
-```
-
-To build the installer for your own system (a `.dmg`, a Windows setup `.exe` and `.zip`, or a Linux
-`.tar.gz`), run:
-
-```bash
+pytest                                      # no network, no model download
+PHOTO_SORTER_TEST_MODELS=1 pytest           # also run the real models
 pip install -r packaging/requirements.txt
-python packaging/build.py --smoke-test     # output in dist/release/
+python packaging/build.py --smoke-test      # installer for this system, in dist/release/
 ```
 
-CI runs lint, then the tests and a headless scan, export and undo of the demo folder on Windows, macOS
-and Linux. Pushing a `vX.Y.Z` tag runs the Release workflow: it builds and smoke-tests the installers on
-all three systems and publishes them with notes from [CHANGELOG.md](CHANGELOG.md). See
-[CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and the
-[code of conduct](CODE_OF_CONDUCT.md). The [development notes](docs/README.md) record the design decisions and experiments of each build step.
+CI runs the tests and a headless scan, export and undo on Windows, macOS and Linux. Pushing a `vX.Y.Z`
+tag builds the installers on all three and publishes a release. See [CONTRIBUTING.md](CONTRIBUTING.md)
+and the [development notes](docs/README.md).
 
 ## Licences and credits
 
