@@ -30,3 +30,34 @@ home_radius_km = 50         # events farther than this from home count as "away"
 [export]
 skip_extra_exact_copies = true   # copy one file per exact-duplicate set
 verify_copies = true             # check each copy's SHA-256 against the scan
+
+[visual]
+enabled = true
+embedder = "siglip"               # siglip (image + text) or dinov2 (image only, comparison)
+device = "auto"                   # auto, cpu, cuda or mps
+batch_size = 16
+preview_side = 512                # photos are decoded at about this size for the models
+person_masking = true
+min_person_fraction = 0.02        # below this share of person pixels, no mask is applied
+min_background_fraction = 0.3     # keep the unmasked embedding when less background remains
+clothing_signal = false           # extra people-only embedding, low weight (see docs)
+nonphoto_min_prob = 0.75          # zero-shot confidence needed for _Documents/_Receipts/_Memes
+
+[grouping]
+# Combined distance d = wv*(1-cos) + wt*(1-exp(-hours/T)) + wg*(1-exp(-km/D))
+w_visual = 0.3
+w_time = 0.35
+w_gps = 0.35
+time_scale_hours = 12
+distance_scale_km = 30
+split_similarity = 0.55           # scene change inside an event when neighbours drop below this
+split_min_gap_minutes = 30        # ... and there is at least this break between photos
+merge_event_similarity = 0.80     # merge two neighbouring events into one
+merge_event_max_gap_hours = 12
+trip_similarity = 0.70            # chain neighbouring events into a trip without GPS evidence
+attach_similarity = 0.70          # undated photo joins an event (visual only; mean of 3 nearest)
+attach_margin = 0.03              # ... and beats the next best event by this much
+cluster_min_size = 5              # HDBSCAN minimum cluster size for undated photos
+cluster_min_similarity = 0.72     # clusters whose photos look less alike go to _Review
+duplicate_confirm_similarity = 0.80   # pHash matches below this embedding similarity are dropped
+w_clothing = 0.15                 # weight of clothing similarity when visual.clothing_signal is on

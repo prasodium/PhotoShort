@@ -35,6 +35,14 @@ def analysis_cache_file() -> Path:
     return cache_dir() / "analysis.sqlite3"
 
 
+def feature_cache_file() -> Path:
+    return cache_dir() / "features.sqlite3"
+
+
+def models_dir() -> Path:
+    return cache_dir() / "models"
+
+
 def deletion_log_file() -> Path:
     return log_dir() / "deletions.jsonl"
 

@@ -47,9 +47,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0
+      - name: CPU-only PyTorch (Linux wheels otherwise bundle CUDA)
+        if: runner.os == 'Linux'
+        run: pip install torch==2.16.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[dev]"
       - run: pytest
       - name: Headless scan of the demo folder
         run: |
           photo-sorter make-demo demo_ci
           photo-sorter scan demo_ci --no-cache
+          photo-sorter export demo_ci demo_ci_out --no-visual --yes
+          photo-sorter undo demo_ci_out --yes

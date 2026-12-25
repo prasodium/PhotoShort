@@ -159,3 +159,32 @@ class ExportWorker(QThread):
         except Exception as exc:  # shown to the user; the log has the traceback
             log.exception("Export failed")
             self.failed.emit(str(exc))
+
+
+class VisualWorker(QThread):
+    """Step 3: download models if needed, then compute embeddings and masks."""
+
+    progress = Signal(int, int, str)
+    finished_ok = Signal(object, object)  # VisualResult, VisionModels
+    failed = Signal(str)
+
+    def __init__(self, analysis: AnalysisResult, settings: Settings, models=None) -> None:
+        super().__init__()
+        self.analysis, self.settings, self.models = analysis, settings, models
+        self._cancel = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel.set()
+
+    def run(self) -> None:
+        try:
+            from photo_sorter.ml.pipeline import run_visual_stage
+
+            result, models = run_visual_stage(
+                self.analysis, self.settings, paths.models_dir(), paths.feature_cache_file(),
+                models=self.models, progress=self.progress.emit, cancel=self._cancel,
+            )  # fmt: skip
+            self.finished_ok.emit(result, models)
+        except Exception as exc:  # shown to the user; grouping falls back to time and GPS
+            log.exception("Visual analysis failed")
+            self.failed.emit(str(exc))

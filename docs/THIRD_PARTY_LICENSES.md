@@ -12,5 +12,28 @@ This list grows as steps 3 and 4 add model libraries and weights.
 | opencv-python-headless | 5.1.0.95 | Apache-2.0 | DCT for pHash, Laplacian sharpness | |
 | Send2Trash | 2.2.0 | BSD-3-Clause | Move deleted duplicates to Trash / Recycle Bin | |
 | platformdirs | 4.16.0 | MIT | Per-user settings, cache and log folders | |
+| PyTorch | 2.16.0 | BSD-3-Clause | Running the vision models | CPU, CUDA or Apple MPS. |
+| torchvision | 0.29.2 | BSD-3-Clause | Person segmentation model code | |
+| transformers | 5.27.1 | Apache-2.0 | SigLIP and DINOv2 model code | |
+| sentencepiece | 0.2.3 | Apache-2.0 | SigLIP text tokenizer | |
+| protobuf | 7.37.1 | BSD-3-Clause | Needed by the SigLIP tokenizer | |
+| scikit-learn | 1.10.0 | BSD-3-Clause | HDBSCAN clustering, ARI and NMI | Brings SciPy (BSD-3-Clause) and joblib (BSD-3-Clause). |
 | pytest (dev only) | 9.2.0 | MIT | Tests | Not shipped. |
 | Ruff (dev only) | 0.17.8 | MIT | Lint and format | Not shipped. |
+
+## Model weights
+
+Downloaded on first use from pinned revisions and checked against the SHA-256 values in
+`src/photo_sorter/ml/registry.py`. They are not bundled in the repository or installers.
+
+| Model | Licence | Size | Use |
+| --- | --- | --- | --- |
+| [google/siglip-base-patch16-224](https://huggingface.co/google/siglip-base-patch16-224) | Apache-2.0 | 815 MB | Scene embeddings, zero-shot non-photo labels (default) |
+| [facebook/dinov2-small](https://huggingface.co/facebook/dinov2-small) | Apache-2.0 | 88 MB | Comparison embedder (`visual.embedder = "dinov2"`) |
+| [torchvision DeepLabV3-MobileNetV3-Large](https://pytorch.org/vision/stable/models/deeplabv3.html) | BSD-3-Clause code; trained on COCO (annotations CC BY 4.0) | 44 MB | Person masks |
+
+## Demo dataset
+
+108 photos from Wikimedia Commons under CC BY, CC BY-SA and CC0 licences. The list with
+author, licence and source of every file is `data/demo_dataset.json`; the build script
+writes a full `CREDITS.md` next to the images. Images are not stored in the repository.

@@ -177,7 +177,11 @@ class AnalysisResult:
 class GroupKind(StrEnum):
     EVENT = "event"  # one occasion: photos close in time and place
     OTHER = "other"  # monthly folder for events too small to stand alone
+    VISUAL = "visual"  # undated photos that look alike (HDBSCAN cluster)
     SCREENSHOTS = "screenshots"
+    DOCUMENTS = "documents"
+    RECEIPTS = "receipts"
+    MEMES = "memes"
     REVIEW = "review"  # not enough evidence to place the photo
 
 
@@ -227,3 +231,17 @@ class GroupingResult:
 
     def group(self, group_id: str) -> Group:
         return next(g for g in self.groups if g.id == group_id)
+
+
+@dataclass
+class VisualFeatures:
+    """Per-photo output of the vision models (step 3)."""
+
+    path: str
+    scene: Any  # np.ndarray: unit vector used for grouping (people masked when useful)
+    raw: Any  # np.ndarray: unit vector of the unmasked photo
+    person_fraction: float = 0.0
+    masked: bool = False
+    clothing: Any = None  # np.ndarray or None: people-only embedding (optional signal)
+    nonphoto: str = "photo"  # photo, document, receipt, meme or screenshot
+    nonphoto_prob: float = 0.0

@@ -17,10 +17,17 @@ def app():
 
 
 @pytest.fixture
-def window(app, tmp_path, settings, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))  # keep QSettings away from the real profile
+def window(app, tmp_path, settings):
+    from dataclasses import replace
+
+    from PySide6.QtCore import QSettings
+
     from photo_sorter.ui.main_window import MainWindow
 
+    # Keep app preferences in the temp folder, never in the real user profile.
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path))
+    settings = replace(settings, visual=replace(settings.visual, enabled=False))
     win = MainWindow(settings)
     result = analyze_folder(make_demo_folder(tmp_path / "demo"), settings)
     win._on_result(result)

@@ -18,6 +18,9 @@ MAX_NAME = 120
 
 REVIEW_FOLDER = "_Review"
 SCREENSHOTS_FOLDER = "_Screenshots"
+DOCUMENTS_FOLDER = "_Documents"
+RECEIPTS_FOLDER = "_Receipts"
+MEMES_FOLDER = "_Memes"
 
 
 def safe_name(name: str, fallback: str = "Untitled") -> str:
@@ -47,3 +50,8 @@ def trip_folder(start, number: int) -> str:
 
 def other_folder(year: int, month: int) -> str:
     return safe_name(f"{year:04d}-{month:02d}_Other")
+
+
+def visual_folder(number: int) -> str:
+    """Undated photos grouped by appearance."""
+    return safe_name(f"Undated_Similar-{number:02d}")

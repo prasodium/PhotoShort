@@ -34,7 +34,7 @@ from photo_sorter.core.models import AnalysisResult, FileProblem, GroupingResult
 from photo_sorter.core.report import format_bytes, summarize, write_csv, write_json
 from photo_sorter.ui.duplicate_review import DuplicateReviewWidget
 from photo_sorter.ui.groups_view import ExportDialog, GroupsWidget, confirm_undo
-from photo_sorter.ui.workers import AnalysisWorker, ExportWorker, ThumbnailLoader
+from photo_sorter.ui.workers import AnalysisWorker, ExportWorker, ThumbnailLoader, VisualWorker
 
 TIME_SOURCE_TEXT = {
     "exif_original": "EXIF capture time",
@@ -163,6 +163,9 @@ class MainWindow(QMainWindow):
         self.grouping: GroupingResult | None = None
         self.worker: AnalysisWorker | None = None
         self.export_worker: ExportWorker | None = None
+        self.visual_worker: VisualWorker | None = None
+        self.vision_models = None  # loaded once per session
+        self.features: dict | None = None
         self.qsettings = QSettings(APP_ID, APP_ID)
         self.thumbs = ThumbnailLoader(self)
         self.setWindowTitle(APP_NAME)
@@ -234,13 +237,22 @@ class MainWindow(QMainWindow):
         self.export_action.setEnabled(False)
         undo = QAction("Undo an export…", self)
         undo.triggered.connect(self.undo_export)
+        self.visual_action = QAction("Use visual similarity (AI)", self, checkable=True)
+        self.visual_action.setChecked(
+            self.qsettings.value("use_visual", self.settings.visual.enabled, bool)
+        )
+        self.visual_action.setToolTip(
+            "Group by how photos look as well as time and place. Runs offline; "
+            "downloads about 860 MB of model weights once."
+        )
+        self.visual_action.toggled.connect(self._on_visual_toggled)
         rescan = QAction("Scan again without cache", self)
         rescan.triggered.connect(lambda: self.start_scan(use_cache=False))
         quit_action = QAction("Quit", self, shortcut=QKeySequence.StandardKey.Quit)
         quit_action.triggered.connect(self.close)
         actions = (
             open_action, None, self.export_action, undo, None, self.save_csv, self.save_json,
-            None, rescan, None, quit_action,
+            None, self.visual_action, rescan, None, quit_action,
         )  # fmt: skip
         for action in actions:
             if action is None:
@@ -288,6 +300,11 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
     def cancel_scan(self) -> None:
+        if self.visual_worker:
+            self.visual_worker.cancel()
+            self.cancel_button.setEnabled(False)
+            self.progress.setFormat("Cancelling… (finished photos are cached)")
+            return
         if self.export_worker:
             self.export_worker.cancel()
             self.cancel_button.setEnabled(False)
@@ -320,8 +337,11 @@ class MainWindow(QMainWindow):
         )
         self.problem_model.set_rows(problems)
         self.problem_view.resizeColumnsToContents()
+        self.features = None
         self.duplicates.set_data(result.duplicate_sets, records)
         self._regroup()
+        if not result.cancelled and self.visual_action.isChecked():
+            self.start_visual()
         self.summary.setHtml(self._summary_html(result))
         self.save_csv.setEnabled(True)
         self.save_json.setEnabled(True)
@@ -338,9 +358,91 @@ class MainWindow(QMainWindow):
             self.grouping = None
             self.export_action.setEnabled(False)
             return
-        self.grouping = group_photos(self.result.records, self.result.duplicate_sets, self.settings)
+        self.grouping = group_photos(
+            self.result.records, self.result.duplicate_sets, self.settings, self.features
+        )
         self.groups.set_data(self.result, self.grouping)
         self.export_action.setEnabled(True)
+
+    # --- visual stage (step 3) -------------------------------------------------------------
+
+    def _models_ready(self) -> bool:
+        from photo_sorter.ml import registry
+
+        specs = [registry.SIGLIP if self.settings.visual.embedder == "siglip" else registry.DINOV2]
+        if self.settings.visual.person_masking or self.settings.visual.clothing_signal:
+            specs.append(registry.PERSON_SEGMENTER)
+        missing = [s for s in specs if not registry.is_installed(paths.models_dir(), s)]
+        if not missing:
+            return True
+        size = sum(s.total_bytes for s in missing)
+        names = "\n".join(
+            f"  {s.title} ({format_bytes(s.total_bytes)}, {s.licence})" for s in missing
+        )
+        answer = QMessageBox.question(
+            self,
+            "Download AI models?",
+            f"Visual grouping needs these models, downloaded once ({format_bytes(size)}):\n"
+            f"{names}\n\nOnly the model files are downloaded. Your photos never leave this "
+            f"computer. They are saved in:\n{paths.models_dir()}",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            self.visual_action.setChecked(False)
+            return False
+        return True
+
+    def start_visual(self) -> None:
+        if self.result is None or self.visual_worker is not None or not self._models_ready():
+            return
+        self.visual_worker = VisualWorker(self.result, self.settings, self.vision_models)
+        self.visual_worker.progress.connect(self._on_progress)
+        self.visual_worker.finished_ok.connect(self._on_visual_done)
+        self.visual_worker.failed.connect(
+            lambda msg: QMessageBox.warning(
+                self,
+                "Visual grouping unavailable",
+                f"{msg}\n\nGrouping uses time and place only for now.",
+            )
+        )
+        self.visual_worker.finished.connect(self._on_visual_finished)
+        self.scan_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
+        self.export_action.setEnabled(False)
+        self.visual_worker.start()
+
+    def _on_visual_done(self, visual, models) -> None:
+        self.vision_models = models
+        run = visual.run
+        if run.cancelled:
+            self.progress.setFormat("Visual step cancelled: grouping by time and place only")
+            return
+        self.features = visual.features
+        self.result.duplicate_sets = visual.duplicate_sets
+        self.duplicates.set_data(visual.duplicate_sets, self.result.record_by_path())
+        self.record_model.set_records(self.result.records, label_by_path(visual.duplicate_sets))
+        self._regroup()
+        masked = sum(f.masked for f in visual.features.values())
+        self.progress.setRange(0, 1)
+        self.progress.setValue(1)
+        self.progress.setFormat(
+            f"Done: visual features for {len(visual.features)} photos in {run.seconds:.0f} s "
+            f"on {run.device} ({run.cache_hits} cached, {masked} with people masked)"
+        )
+
+    def _on_visual_finished(self) -> None:
+        self.visual_worker = None
+        self.scan_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
+        self.export_action.setEnabled(self.grouping is not None)
+
+    def _on_visual_toggled(self, on: bool) -> None:
+        self.qsettings.setValue("use_visual", on)
+        if on and self.result is not None and self.features is None:
+            self.start_visual()
+        elif not on and self.features is not None:
+            self.features = None
+            self._regroup()
 
     def _on_duplicates_deleted(self, deletion) -> None:
         """Files moved to the Trash are no longer part of the folder: regroup without them."""
@@ -476,7 +578,7 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        for worker in (self.worker, self.export_worker):
+        for worker in (self.worker, self.visual_worker, self.export_worker):
             if worker:
                 worker.cancel()
                 worker.wait(10000)

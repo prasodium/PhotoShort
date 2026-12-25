@@ -4,6 +4,7 @@ photo-sorter                      open the app
 photo-sorter scan FOLDER          step 1 without the interface (for benchmarks and CI)
 photo-sorter export FOLDER OUT    group and copy (shows a dry run unless --yes)
 photo-sorter undo OUT             remove the copies an export made (dry run unless --yes)
+photo-sorter evaluate FOLDER LABELS.csv   compare grouping methods with hand labels
 photo-sorter make-demo FOLDER     write the synthetic demo folder
 """
 
@@ -66,6 +67,63 @@ def run_scan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _visual(analysis, settings, args):
+    """Run step 3 unless disabled. Returns the features, or None without them."""
+    from dataclasses import replace
+
+    from photo_sorter.core import paths
+
+    if args.no_visual or not settings.visual.enabled:
+        return None
+    settings = replace(settings, visual=replace(settings.visual, device=args.device))
+    from photo_sorter.ml.pipeline import run_visual_stage
+
+    cache = None if args.no_cache else paths.feature_cache_file()
+    visual, _ = run_visual_stage(analysis, settings, paths.models_dir(), cache, progress=_progress)
+    print(file=sys.stderr)
+    run = visual.run
+    print(f"Visual features: {len(visual.features)} photos in {run.seconds:.1f} s on "
+          f"{run.device} ({run.cache_hits} cached); {visual.vetoed_pairs} pHash matches "
+          "rejected by embeddings.")  # fmt: skip
+    analysis.duplicate_sets = visual.duplicate_sets
+    return visual.features
+
+
+def run_evaluate(args: argparse.Namespace) -> int:
+    import csv
+
+    from photo_sorter.core.evaluation import (
+        TABLE_HEADER,
+        predicted_labels,
+        score,
+        visual_only_grouping,
+    )
+    from photo_sorter.core.grouping import group_photos
+    from photo_sorter.core.pipeline import analyze_folder
+
+    settings = _settings()
+    root = args.folder.resolve()
+    with open(args.labels, newline="", encoding="utf-8") as handle:
+        truth = {
+            str((root / row["path"]).resolve()): row["event"] for row in csv.DictReader(handle)
+        }
+    analysis = analyze_folder(root, settings)
+    analysis.records = [r for r in analysis.records if r.path in truth]
+    paths_ = [r.path for r in analysis.records]
+    labels = [truth[p] for p in paths_]
+    print(f"{len(paths_)} labelled photos found of {len(truth)} in {args.labels}")
+    time_gps = group_photos(analysis.records, analysis.duplicate_sets, settings)
+    features = _visual(analysis, settings, args)
+    print(TABLE_HEADER)
+    print(score("Time and GPS only", labels, predicted_labels(time_gps, paths_)).row())
+    if features:
+        visual = visual_only_grouping(analysis.records, features, settings)
+        print(score("Embeddings only", labels, predicted_labels(visual, paths_)).row())
+        combined = group_photos(analysis.records, analysis.duplicate_sets, settings, features)
+        print(score("Combined", labels, predicted_labels(combined, paths_)).row())
+    return 0
+
+
 def run_export(args: argparse.Namespace) -> int:
     from dataclasses import replace
 
@@ -79,7 +137,8 @@ def run_export(args: argparse.Namespace) -> int:
     settings = _settings()
     cache = None if args.no_cache else AnalysisCache(paths.analysis_cache_file())
     analysis = analyze_folder(args.folder, settings, cache=cache)
-    grouping = group_photos(analysis.records, analysis.duplicate_sets, settings)
+    features = _visual(analysis, settings, args)
+    grouping = group_photos(analysis.records, analysis.duplicate_sets, settings, features)
     export_settings = settings.export
     if args.keep_exact_copies:
         export_settings = replace(export_settings, skip_extra_exact_copies=False)
@@ -147,6 +206,13 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--yes", action="store_true", help="copy (default is a dry run)")
     export.add_argument("--keep-exact-copies", action="store_true", help="copy every exact copy")
     export.add_argument("--no-cache", action="store_true", help="ignore the analysis cache")
+    evaluate = sub.add_parser("evaluate", help="compare grouping methods with hand labels")
+    evaluate.add_argument("folder", type=Path)
+    evaluate.add_argument("labels", type=Path, help="CSV with columns path,event")
+    evaluate.add_argument("--no-cache", action="store_true", help="ignore the feature cache")
+    for p in (export, evaluate):
+        p.add_argument("--no-visual", action="store_true", help="time and GPS only (no AI)")
+        p.add_argument("--device", default="auto", help="auto, cpu, cuda or mps")
 
     undo = sub.add_parser("undo", help="remove the copies an export made")
     undo.add_argument("output", type=Path)
@@ -168,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_export(args)
     if args.command == "undo":
         return run_undo(args)
+    if args.command == "evaluate":
+        return run_evaluate(args)
     from photo_sorter.demo import make_demo_folder
 
     print(make_demo_folder(args.folder).resolve())

@@ -57,6 +57,40 @@ class ExportSettings:
 
 
 @dataclass(frozen=True)
+class VisualSettings:
+    enabled: bool = True
+    embedder: str = "siglip"
+    device: str = "auto"
+    batch_size: int = 16
+    preview_side: int = 512
+    person_masking: bool = True
+    min_person_fraction: float = 0.02
+    min_background_fraction: float = 0.3
+    clothing_signal: bool = False
+    nonphoto_min_prob: float = 0.75
+
+
+@dataclass(frozen=True)
+class GroupingSettings:
+    w_visual: float = 0.3
+    w_time: float = 0.35
+    w_gps: float = 0.35
+    time_scale_hours: float = 12.0
+    distance_scale_km: float = 30.0
+    split_similarity: float = 0.55
+    split_min_gap_minutes: float = 30.0
+    merge_event_similarity: float = 0.80
+    merge_event_max_gap_hours: float = 12.0
+    trip_similarity: float = 0.70
+    attach_similarity: float = 0.70
+    attach_margin: float = 0.03
+    cluster_min_size: int = 5
+    cluster_min_similarity: float = 0.72
+    duplicate_confirm_similarity: float = 0.80
+    w_clothing: float = 0.15
+
+
+@dataclass(frozen=True)
 class Settings:
     scan: ScanSettings = field(default_factory=ScanSettings)
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
@@ -64,6 +98,8 @@ class Settings:
     events: EventSettings = field(default_factory=EventSettings)
     trips: TripSettings = field(default_factory=TripSettings)
     export: ExportSettings = field(default_factory=ExportSettings)
+    visual: VisualSettings = field(default_factory=VisualSettings)
+    grouping: GroupingSettings = field(default_factory=GroupingSettings)
     labels: tuple[str, ...] = ()
 
 
@@ -74,6 +110,8 @@ _SECTIONS = {
     "events": EventSettings,
     "trips": TripSettings,
     "export": ExportSettings,
+    "visual": VisualSettings,
+    "grouping": GroupingSettings,
 }
 
 
