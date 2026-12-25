@@ -19,6 +19,8 @@ This list grows as steps 3 and 4 add model libraries and weights.
 | protobuf | 7.37.1 | BSD-3-Clause | Needed by the SigLIP tokenizer | |
 | scikit-learn | 1.10.0 | BSD-3-Clause | HDBSCAN clustering, ARI and NMI | Brings SciPy (BSD-3-Clause) and joblib (BSD-3-Clause). |
 | pytest (dev only) | 9.2.0 | MIT | Tests | Not shipped. |
+| PyInstaller (build only) | 6.22.3 | GPL-2.0-or-later with bootloader exception | Freezes the app for the installers | Its bootloader is part of the built app; the bootloader exception allows distributing it under any licence. |
+| Inno Setup (build only) | 6 | Inno Setup licence (free, permissive) | Windows installer | Installed in the Release workflow; not shipped. |
 | pytest-cov (dev only) | 7.1.0 | MIT | Test coverage | Brings coverage (Apache-2.0). Not shipped. |
 | Ruff (dev only) | 0.17.8 | MIT | Lint and format | Not shipped. |
 

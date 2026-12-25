@@ -391,8 +391,19 @@ PHOTO_SORTER_TEST_MODELS=1 pytest        # also run the real models (needs the w
 pytest --cov=photo_sorter                # coverage (about 81%)
 ```
 
+To build the installer for your own system (a `.dmg`, a Windows setup `.exe` and `.zip`, or a Linux
+`.tar.gz`), run:
+
+```bash
+pip install -r packaging/requirements.txt
+python packaging/build.py --smoke-test     # output in dist/release/
+```
+
 CI runs lint, then the tests and a headless scan, export and undo of the demo folder on Windows, macOS
-and Linux. The notes in [`docs/`](docs) record the design decisions and experiments of each build step.
+and Linux. Pushing a `vX.Y.Z` tag runs the Release workflow: it builds and smoke-tests the installers on
+all three systems and publishes them with notes from [CHANGELOG.md](CHANGELOG.md). See
+[CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and the
+[code of conduct](CODE_OF_CONDUCT.md). The notes in [`docs/`](docs) record the design decisions and experiments of each build step.
 
 ## Licences and credits
 

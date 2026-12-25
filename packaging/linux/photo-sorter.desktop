@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Photo Sorter
+Comment=Sort photos into folders by trip, event and place, offline
+Exec=photo-sorter
+Icon=photo-sorter
+Terminal=false
+Categories=Graphics;Photography;Utility;

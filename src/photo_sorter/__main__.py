@@ -32,6 +32,9 @@ def _progress(done: int, total: int, message: str) -> None:
 
 
 def run_gui() -> int:
+    from importlib import resources
+
+    from PySide6.QtGui import QIcon, QPixmap
     from PySide6.QtWidgets import QApplication
 
     from photo_sorter.ui.main_window import MainWindow
@@ -39,6 +42,10 @@ def run_gui() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
+    icon = resources.files("photo_sorter.ui").joinpath("icon.png").read_bytes()
+    pixmap = QPixmap()
+    pixmap.loadFromData(icon)
+    app.setWindowIcon(QIcon(pixmap))
     window = MainWindow(_settings())
     window.show()
     return app.exec()

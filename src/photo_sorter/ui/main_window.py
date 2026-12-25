@@ -612,7 +612,11 @@ class MainWindow(QMainWindow):
             f"Settings file: {html.escape(str(paths.config_file()))}<br>"
             f"Label list: {html.escape(str(paths.labels_file()))}<br>"
             f"Cache: {html.escape(str(paths.cache_dir()))}<br>"
-            f"Logs: {html.escape(str(paths.log_dir()))}<br><br>MIT licence.",
+            f"Logs: {html.escape(str(paths.log_dir()))}<br><br>"
+            "MIT licence. Place names: GeoNames (geonames.org), CC BY 4.0. Models: SigLIP "
+            "(Apache-2.0), DeepLabV3 (BSD-3-Clause). Qt for Python (LGPL-3.0). Full list: "
+            "THIRD_PARTY_LICENSES.md.<br>"
+            "<a href='https://github.com/prasodium/PhotoShort'>github.com/prasodium/PhotoShort</a>",
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:
