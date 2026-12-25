@@ -70,12 +70,41 @@ Download the installer for your system from the
 [latest release](https://github.com/prasodium/PhotoShort/releases/latest): a `.dmg` for macOS (Apple
 silicon), a setup `.exe` or `.zip` for Windows, or a `.tar.gz` for Linux.
 
-The installers are not code-signed yet. On macOS the first start shows "Apple could not verify
-Photo Sorter": choose Done, then in System Settings, Privacy and Security, click **Open Anyway**
-next to Photo Sorter. On Windows, SmartScreen may warn: choose More info, then Run anyway. You can
-check a download against `SHA256SUMS.txt` in the release.
+### First start
 
-To run from source instead:
+The installers are not code-signed yet, so macOS and Windows warn the first time you open the app.
+
+**macOS.** The first start shows "Photo Sorter" Not Opened: *Apple could not verify "Photo Sorter" is
+free of malware*. This happens because the app is not notarized by Apple. To open it:
+
+1. Open the `.dmg` and drag **Photo Sorter** to **Applications**.
+2. Open Photo Sorter from Applications. When the warning appears, click **Done** (not Move to Bin).
+3. Open **System Settings**, then **Privacy & Security**, and scroll down to **Security**.
+4. Next to "Photo Sorter was blocked to protect your Mac", click **Open Anyway** and confirm with your
+   password or Touch ID.
+5. Open Photo Sorter again. From now on it opens normally.
+
+If **Open Anyway** does not appear, open the app once more and go back to Privacy & Security. Or, in
+Terminal, remove the download flag from this one app:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Photo Sorter.app"
+```
+
+**Windows.** SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+**Linux.** Unpack the `.tar.gz` and run `./install.sh` inside it. This adds Photo Sorter to your
+applications menu and a `photo-sorter` command.
+
+**Check the download** (optional). Each release lists the SHA-256 of every file in `SHA256SUMS.txt`.
+Compare it with your file:
+
+```bash
+shasum -a 256 PhotoSorter-0.1.0-macos-arm64.dmg                 # macOS and Linux (sha256sum)
+certutil -hashfile PhotoSorter-0.1.0-windows-x86_64-setup.exe SHA256   # Windows
+```
+
+### Run from source
 
 ```bash
 git clone https://github.com/prasodium/PhotoShort.git
