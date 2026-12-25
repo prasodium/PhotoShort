@@ -14,7 +14,8 @@ from photo_sorter.config import Settings
 from photo_sorter.core import imaging, paths
 from photo_sorter.core.cache import AnalysisCache
 from photo_sorter.core.deletion import DeletionPlan, execute_deletion
-from photo_sorter.core.models import AnalysisResult, PhotoRecord
+from photo_sorter.core.export import ExportPlan, execute_export
+from photo_sorter.core.models import AnalysisResult, GroupingResult, PhotoRecord
 from photo_sorter.core.pipeline import analyze_folder
 
 log = logging.getLogger(__name__)
@@ -131,3 +132,30 @@ class ThumbnailLoader(QObject):
 
     def clear(self) -> None:
         self._cache.clear()
+
+
+class ExportWorker(QThread):
+    """Copies the planned files with progress and cancel."""
+
+    progress = Signal(int, int, str)
+    finished_ok = Signal(object)  # ExportReport
+    failed = Signal(str)
+
+    def __init__(self, plan: ExportPlan, grouping: GroupingResult, verify: bool) -> None:
+        super().__init__()
+        self.plan, self.grouping, self.verify = plan, grouping, verify
+        self._cancel = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel.set()
+
+    def run(self) -> None:
+        try:
+            report = execute_export(
+                self.plan, self.grouping, verify=self.verify,
+                progress=self.progress.emit, cancel=self._cancel,
+            )  # fmt: skip
+            self.finished_ok.emit(report)
+        except Exception as exc:  # shown to the user; the log has the traceback
+            log.exception("Export failed")
+            self.failed.emit(str(exc))

@@ -55,3 +55,18 @@ def test_select_all_but_best_keeps_suggested_copy(window):
     assert review.delete_button.isEnabled()
     review.clear_selection()
     assert review.selected == set()
+
+
+def test_groups_tab_and_export_preview(window, tmp_path, settings):
+    from photo_sorter.ui.groups_view import ExportDialog
+
+    win, result = window
+    assert win.grouping is not None
+    assert win.groups.tree.topLevelItemCount() > 0
+    assert win.export_action.isEnabled()
+    dialog = ExportDialog(result, win.grouping, settings.export, str(tmp_path / "out"), win)
+    assert dialog.plan is not None and dialog.go.isEnabled()
+    assert not (tmp_path / "out").exists()  # preview writes nothing
+    dialog.folder.setText(result.root)  # the input folder is refused
+    dialog.refresh()
+    assert dialog.plan is None and not dialog.go.isEnabled()

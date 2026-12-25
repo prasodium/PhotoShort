@@ -35,6 +35,25 @@ class DuplicateSettings:
 class EventSettings:
     gap_hours: float = 6.0
     gap_km: float = 25.0
+    min_event_photos: int = 3
+    reliable_time: tuple[str, ...] = ("high", "medium")
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "reliable_time", tuple(self.reliable_time))
+
+
+@dataclass(frozen=True)
+class TripSettings:
+    max_gap_hours: float = 48.0
+    home_cell_km: float = 25.0
+    home_min_days: int = 3
+    home_radius_km: float = 50.0
+
+
+@dataclass(frozen=True)
+class ExportSettings:
+    skip_extra_exact_copies: bool = True
+    verify_copies: bool = True
 
 
 @dataclass(frozen=True)
@@ -43,6 +62,8 @@ class Settings:
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
     events: EventSettings = field(default_factory=EventSettings)
+    trips: TripSettings = field(default_factory=TripSettings)
+    export: ExportSettings = field(default_factory=ExportSettings)
     labels: tuple[str, ...] = ()
 
 
@@ -51,6 +72,8 @@ _SECTIONS = {
     "analysis": AnalysisSettings,
     "duplicates": DuplicateSettings,
     "events": EventSettings,
+    "trips": TripSettings,
+    "export": ExportSettings,
 }
 
 

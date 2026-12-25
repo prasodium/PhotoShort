@@ -129,6 +129,17 @@ def make_demo_folder(target: Path | str) -> Path:
         name = f"IMG_{when:%Y%m%d_%H%M%S}.jpg"
         save_photo(cam / name, scene(seed), make_exif(when, PLACES[place]))
 
+    # Everyday photos at home in Kolkata on different days: lets the app find "home".
+    for i, when in enumerate(
+        [datetime(2025, 1, 5, 18), datetime(2025, 2, 9, 12), datetime(2025, 2, 23, 9),
+         datetime(2025, 4, 6, 17), datetime(2025, 4, 20, 11)]
+    ):  # fmt: skip
+        save_photo(
+            cam / f"IMG_{when:%Y%m%d_%H%M%S}.jpg",
+            scene(200 + i),
+            make_exif(when, PLACES["kolkata"]),
+        )
+
     # College function in Kolkata: EXIF time, no GPS.
     for i, when in enumerate([datetime(2024, 11, 22, 17, m) for m in (0, 12, 30, 45)]):
         save_photo(cam / f"IMG_{when:%Y%m%d_%H%M%S}.jpg", scene(300 + i), make_exif(when))

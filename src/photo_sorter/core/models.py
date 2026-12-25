@@ -172,3 +172,58 @@ class AnalysisResult:
 
     def record_by_path(self) -> dict[str, PhotoRecord]:
         return {r.path: r for r in self.records}
+
+
+class GroupKind(StrEnum):
+    EVENT = "event"  # one occasion: photos close in time and place
+    OTHER = "other"  # monthly folder for events too small to stand alone
+    SCREENSHOTS = "screenshots"
+    REVIEW = "review"  # not enough evidence to place the photo
+
+
+@dataclass
+class Assignment:
+    """Why a photo is in its group, and how sure the app is."""
+
+    path: str
+    group_id: str
+    reason: str
+    confidence: float
+
+
+@dataclass
+class Group:
+    id: str  # "G001"
+    kind: GroupKind
+    folder: str  # output path relative to the export root, "/"-separated
+    paths: list[str] = field(default_factory=list)
+    start: datetime | None = None
+    end: datetime | None = None
+    lat: float | None = None  # centroid of the photos with GPS
+    lon: float | None = None
+    gps_count: int = 0
+    trip_id: str | None = None
+    reason: str = ""  # why these photos are together
+
+
+@dataclass
+class Trip:
+    """Consecutive events away from home: one top-level folder, events as subfolders."""
+
+    id: str  # "T01"
+    folder: str
+    event_ids: list[str]
+    start: datetime
+    end: datetime
+    reason: str = ""
+
+
+@dataclass
+class GroupingResult:
+    groups: list[Group] = field(default_factory=list)
+    trips: list[Trip] = field(default_factory=list)
+    assignments: dict[str, Assignment] = field(default_factory=dict)
+    home: tuple[float, float] | None = None
+
+    def group(self, group_id: str) -> Group:
+        return next(g for g in self.groups if g.id == group_id)

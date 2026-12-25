@@ -28,10 +28,13 @@ from photo_sorter import APP_ID, APP_NAME, __version__
 from photo_sorter.config import Settings
 from photo_sorter.core import paths
 from photo_sorter.core.duplicates import label_by_path
-from photo_sorter.core.models import AnalysisResult, FileProblem, PhotoRecord
+from photo_sorter.core.export import ExportError, ExportReport, execute_undo, plan_undo
+from photo_sorter.core.grouping import group_photos
+from photo_sorter.core.models import AnalysisResult, FileProblem, GroupingResult, PhotoRecord
 from photo_sorter.core.report import format_bytes, summarize, write_csv, write_json
 from photo_sorter.ui.duplicate_review import DuplicateReviewWidget
-from photo_sorter.ui.workers import AnalysisWorker, ThumbnailLoader
+from photo_sorter.ui.groups_view import ExportDialog, GroupsWidget, confirm_undo
+from photo_sorter.ui.workers import AnalysisWorker, ExportWorker, ThumbnailLoader
 
 TIME_SOURCE_TEXT = {
     "exif_original": "EXIF capture time",
@@ -157,7 +160,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.settings = settings
         self.result: AnalysisResult | None = None
+        self.grouping: GroupingResult | None = None
         self.worker: AnalysisWorker | None = None
+        self.export_worker: ExportWorker | None = None
         self.qsettings = QSettings(APP_ID, APP_ID)
         self.thumbs = ThumbnailLoader(self)
         self.setWindowTitle(APP_NAME)
@@ -194,12 +199,16 @@ class MainWindow(QMainWindow):
         self.problem_model = ProblemTableModel()
         self.problem_view = _table(self.problem_model)
         self.duplicates = DuplicateReviewWidget(self.thumbs)
+        self.duplicates.deleted.connect(self._on_duplicates_deleted)
+        self.groups = GroupsWidget(self.thumbs)
+        self.groups.export_requested.connect(self.start_export)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self.summary, "Summary")
         self.tabs.addTab(self.record_view, "Metadata")
         self.tabs.addTab(self.problem_view, "Skipped and unreadable")
         self.tabs.addTab(self.duplicates, "Duplicates")
+        self.tabs.addTab(self.groups, "Groups")
 
         central = QWidget()
         layout = QVBoxLayout(central)
@@ -220,20 +229,20 @@ class MainWindow(QMainWindow):
         self.save_csv.triggered.connect(lambda: self.save_report("csv"))
         self.save_json = QAction("Save full report (JSON)…", self)
         self.save_json.triggered.connect(lambda: self.save_report("json"))
+        self.export_action = QAction("Export copies…", self, shortcut="Ctrl+E")
+        self.export_action.triggered.connect(self.start_export)
+        self.export_action.setEnabled(False)
+        undo = QAction("Undo an export…", self)
+        undo.triggered.connect(self.undo_export)
         rescan = QAction("Scan again without cache", self)
         rescan.triggered.connect(lambda: self.start_scan(use_cache=False))
         quit_action = QAction("Quit", self, shortcut=QKeySequence.StandardKey.Quit)
         quit_action.triggered.connect(self.close)
-        for action in (
-            open_action,
-            None,
-            self.save_csv,
-            self.save_json,
-            None,
-            rescan,
-            None,
-            quit_action,
-        ):
+        actions = (
+            open_action, None, self.export_action, undo, None, self.save_csv, self.save_json,
+            None, rescan, None, quit_action,
+        )  # fmt: skip
+        for action in actions:
             if action is None:
                 file_menu.addSeparator()
             else:
@@ -279,6 +288,11 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
     def cancel_scan(self) -> None:
+        if self.export_worker:
+            self.export_worker.cancel()
+            self.cancel_button.setEnabled(False)
+            self.progress.setFormat("Cancelling export… (copied files are kept and recorded)")
+            return
         if self.worker:
             self.worker.cancel()
             self.cancel_button.setEnabled(False)
@@ -307,6 +321,7 @@ class MainWindow(QMainWindow):
         self.problem_model.set_rows(problems)
         self.problem_view.resizeColumnsToContents()
         self.duplicates.set_data(result.duplicate_sets, records)
+        self._regroup()
         self.summary.setHtml(self._summary_html(result))
         self.save_csv.setEnabled(True)
         self.save_json.setEnabled(True)
@@ -317,6 +332,95 @@ class MainWindow(QMainWindow):
             f"{state}: {len(result.records)} photos in {result.seconds:.1f} s "
             f"({result.cache_hits} from cache)"
         )
+
+    def _regroup(self) -> None:
+        if self.result is None or self.result.cancelled:
+            self.grouping = None
+            self.export_action.setEnabled(False)
+            return
+        self.grouping = group_photos(self.result.records, self.result.duplicate_sets, self.settings)
+        self.groups.set_data(self.result, self.grouping)
+        self.export_action.setEnabled(True)
+
+    def _on_duplicates_deleted(self, deletion) -> None:
+        """Files moved to the Trash are no longer part of the folder: regroup without them."""
+        if self.result is None or not deletion.trashed:
+            return
+        gone = set(deletion.trashed)
+        self.result.records = [r for r in self.result.records if r.path not in gone]
+        self.record_model.set_records(
+            self.result.records, label_by_path(self.result.duplicate_sets)
+        )
+        self._regroup()
+
+    # --- export -------------------------------------------------------------------------
+
+    def start_export(self) -> None:
+        if self.result is None or self.grouping is None or self.export_worker is not None:
+            return
+        root = Path(self.result.root)
+        default = self.qsettings.value("last_output", "", str) or str(
+            root.parent / f"{root.name} (sorted)"
+        )
+        dialog = ExportDialog(self.result, self.grouping, self.settings.export, default, self)
+        if dialog.exec() != ExportDialog.DialogCode.Accepted or dialog.plan is None:
+            return
+        self.qsettings.setValue("last_output", dialog.plan.output_root)
+        self.export_worker = ExportWorker(
+            dialog.plan, self.grouping, self.settings.export.verify_copies
+        )
+        self.export_worker.progress.connect(self._on_progress)
+        self.export_worker.finished_ok.connect(self._on_exported)
+        self.export_worker.failed.connect(
+            lambda msg: QMessageBox.critical(self, "Export failed", msg)
+        )
+        self.export_worker.finished.connect(self._on_export_finished)
+        self.scan_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
+        self.export_action.setEnabled(False)
+        self.export_worker.start()
+
+    def _on_exported(self, report: ExportReport) -> None:
+        state = "Export cancelled" if report.cancelled else "Export finished"
+        lines = [
+            f"{report.copied} files copied ({format_bytes(report.bytes_copied)}) "
+            f"in {report.seconds:.1f} s."
+        ]
+        if report.reused:
+            lines.append(f"{report.reused} files were already there from an earlier run.")
+        if report.cancelled:
+            lines.append("Export again to the same folder to continue where it stopped.")
+        if report.failed:
+            sample = "\n".join(f"{Path(p).name}: {why}" for p, why in report.failed[:15])
+            lines.append(f"\n{len(report.failed)} files were not copied:\n{sample}")
+        lines.append(f"\nManifest: {report.manifest_path}")
+        box = QMessageBox.warning if report.failed else QMessageBox.information
+        box(self, state, "\n".join(lines))
+        self.progress.setFormat(f"{state}: {report.copied} copied")
+
+    def _on_export_finished(self) -> None:
+        self.export_worker = None
+        self.scan_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
+        self.export_action.setEnabled(self.grouping is not None)
+
+    def undo_export(self) -> None:
+        start = self.qsettings.value("last_output", "", str)
+        folder = QFileDialog.getExistingDirectory(self, "Choose the export folder to undo", start)
+        if not folder:
+            return
+        try:
+            plan = plan_undo(folder)
+        except ExportError as exc:
+            QMessageBox.warning(self, "Nothing to undo", str(exc))
+            return
+        if not confirm_undo(plan, self):
+            return
+        report = execute_undo(plan, confirmed=True)
+        message = f"Removed {report.removed} copies and {report.removed_dirs} empty folders."
+        if report.kept:
+            message += f"\n{len(report.kept)} files were kept (changed after export or locked)."
+        QMessageBox.information(self, "Undo finished", message)
 
     def _on_failed(self, message: str) -> None:
         self.progress.setRange(0, 1)
@@ -372,9 +476,10 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        if self.worker:
-            self.worker.cancel()
-            self.worker.wait(5000)
+        for worker in (self.worker, self.export_worker):
+            if worker:
+                worker.cancel()
+                worker.wait(10000)
         event.accept()
 
     # --- HTML ---------------------------------------------------------------------------

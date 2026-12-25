@@ -15,7 +15,18 @@ phash_max_distance = 6      # Hamming distance out of 64 bits
 min_phash_contrast = 8.0    # grey-level std below this = flat image, pHash not trusted
 sharpness_max_side = 1024   # images are resized to this before the Laplacian
 
-# Used from step 2 on.
 [events]
-gap_hours = 6
-gap_km = 25
+gap_hours = 6               # a new event starts after this many hours without photos
+gap_km = 25                 # ... or when the photographer moved this far
+min_event_photos = 3        # smaller events go to a monthly "Other" folder
+reliable_time = ["high", "medium"]   # time confidence levels trusted for grouping
+
+[trips]
+max_gap_hours = 48          # events away from home closer than this form one trip
+home_cell_km = 25           # grid size used to find "home" (the most-photographed place)
+home_min_days = 3           # home needs photos on at least this many different days
+home_radius_km = 50         # events farther than this from home count as "away"
+
+[export]
+skip_extra_exact_copies = true   # copy one file per exact-duplicate set
+verify_copies = true             # check each copy's SHA-256 against the scan
