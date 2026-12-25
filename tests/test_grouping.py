@@ -86,7 +86,7 @@ def test_small_events_go_to_monthly_other(settings):
     ]
     result = group_photos(photos, [], settings)
     other = [g for g in result.groups if g.kind == GroupKind.OTHER]
-    assert len(other) == 1 and other[0].folder == "2025-03_Other"
+    assert len(other) == 1 and other[0].folder == "2025-03_Misc"
     assert other[0].paths == ["/in/lone.jpg"]
 
 

@@ -145,7 +145,7 @@ class GroupsWidget(QWidget):
         )
         self.status.setText(
             f"{events} events, {len(grouping.trips)} trips, {review} photos need review; {home}. "
-            "Folder names get places and labels in a later step."
+            "Place names from GeoNames (offline)."
         )
         self.export_button.setEnabled(bool(grouping.groups))
         if self.tree.topLevelItemCount():
@@ -161,6 +161,7 @@ class GroupsWidget(QWidget):
             trip = next(t for t in self.grouping.trips if t.id == key[5:])
             self.header.setText(
                 f"<b>{html.escape(trip.folder)}</b><br>{html.escape(trip.reason)}<br>"
+                f"Name: {html.escape(trip.name_reason)}<br>"
                 "Select an event inside the trip to see its photos."
             )
             return
@@ -170,7 +171,8 @@ class GroupsWidget(QWidget):
             f"<b>{html.escape(group.folder)}</b> · {KIND_LABEL[group.kind]} · "
             f"{len(group.paths)} photos · {_dates(group)}{where}<br>"
             f"Why together: {html.escape(group.reason)}<br>"
-            "Hover a photo for its own reason; double-click to zoom."
+            + (f"Name: {html.escape(group.name_reason)}<br>" if group.name_reason else "")
+            + "Hover a photo for its own reason; double-click to zoom."
         )
         records = self.analysis.record_by_path()
         for path in group.paths:

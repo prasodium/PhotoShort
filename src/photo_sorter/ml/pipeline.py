@@ -14,8 +14,15 @@ import numpy as np
 from photo_sorter.config import Settings
 from photo_sorter.core.cache import FeatureCache
 from photo_sorter.core.duplicates import find_duplicates
-from photo_sorter.core.models import AnalysisResult, DuplicateSet, PhotoRecord, VisualFeatures
+from photo_sorter.core.models import (
+    AnalysisResult,
+    DuplicateSet,
+    LabelSpace,
+    PhotoRecord,
+    VisualFeatures,
+)
 from photo_sorter.ml.features import FeatureRun, Progress, VisionModels, compute_features
+from photo_sorter.ml.zeroshot import build_label_space
 
 
 @dataclass
@@ -24,6 +31,7 @@ class VisualResult:
     duplicate_sets: list[DuplicateSet]
     run: FeatureRun
     vetoed_pairs: int
+    labels: LabelSpace | None = None  # folder labels for naming; None without a text model
 
 
 def confirmed_duplicates(
@@ -71,4 +79,5 @@ def run_visual_stage(
         if cache:
             cache.close()
     sets, vetoed = confirmed_duplicates(analysis, run.features, settings)
-    return VisualResult(run.features, sets, run, vetoed), models
+    labels = build_label_space(models.embedder, settings.labels) if settings.naming.labels else None
+    return VisualResult(run.features, sets, run, vetoed, labels), models

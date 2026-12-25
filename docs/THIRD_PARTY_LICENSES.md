@@ -28,9 +28,22 @@ Downloaded on first use from pinned revisions and checked against the SHA-256 va
 
 | Model | Licence | Size | Use |
 | --- | --- | --- | --- |
-| [google/siglip-base-patch16-224](https://huggingface.co/google/siglip-base-patch16-224) | Apache-2.0 | 815 MB | Scene embeddings, zero-shot non-photo labels (default) |
+| [google/siglip-base-patch16-224](https://huggingface.co/google/siglip-base-patch16-224) | Apache-2.0 | 815 MB | Scene embeddings, zero-shot non-photo and folder labels (default) |
 | [facebook/dinov2-small](https://huggingface.co/facebook/dinov2-small) | Apache-2.0 | 88 MB | Comparison embedder (`visual.embedder = "dinov2"`) |
 | [torchvision DeepLabV3-MobileNetV3-Large](https://pytorch.org/vision/stable/models/deeplabv3.html) | BSD-3-Clause code; trained on COCO (annotations CC BY 4.0) | 44 MB | Person masks |
+
+## Place names
+
+`src/photo_sorter/data/places.tsv.gz` is a snapshot of [GeoNames](https://www.geonames.org)
+(`cities1000`, `admin1CodesASCII`, `countryInfo`), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Attribution: "Place names:
+GeoNames (https://www.geonames.org)". The snapshot is trimmed to name, coordinates,
+country, region, population and feature code; `scripts/build_places.py` rebuilds it and
+`places_meta.json` records the date and SHA-256. It ships with the app, so place lookup
+needs no network. The app shows the attribution in the Groups tab.
+
+The pure-Python `reverse_geocoder` package was considered and not used: it is LGPL, its
+data snapshot is from 2015, and it starts worker processes, which complicates installers.
 
 ## Demo dataset
 

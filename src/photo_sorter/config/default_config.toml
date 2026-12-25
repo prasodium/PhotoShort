@@ -61,3 +61,13 @@ cluster_min_size = 5              # HDBSCAN minimum cluster size for undated pho
 cluster_min_similarity = 0.72     # clusters whose photos look less alike go to _Review
 duplicate_confirm_similarity = 0.80   # pHash matches below this embedding similarity are dropped
 w_clothing = 0.15                 # weight of clothing similarity when visual.clothing_signal is on
+
+[naming]
+# Folder names: YYYY-MM_Place_Label. Place from GPS via the bundled GeoNames gazetteer
+# (offline); label from zero-shot classification against labels.txt (needs visual on).
+places = true
+labels = true
+label_min_prob = 0.40             # below this the label is "Other"
+label_min_margin = 0.10           # ... or when the runner-up label is this close
+town_radius_km = 15               # name a town only within this distance
+region_radius_km = 150            # farther than this from any populated place: no place

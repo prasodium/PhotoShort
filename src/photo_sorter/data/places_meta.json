@@ -1,0 +1,8 @@
+{
+  "source": "GeoNames cities1000, admin1CodesASCII, countryInfo",
+  "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+  "attribution": "Place names: GeoNames (https://www.geonames.org)",
+  "built": "2026-12-25",
+  "places": 162597,
+  "sha256": "6abc1f731d9551ad2b89a8c361d0f99bd004d7d6bbac811c921e6014aba829e7"
+}

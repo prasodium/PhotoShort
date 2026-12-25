@@ -91,6 +91,24 @@ class GroupingSettings:
 
 
 @dataclass(frozen=True)
+class NamingSettings:
+    places: bool = True
+    labels: bool = True
+    label_min_prob: float = 0.40
+    label_min_margin: float = 0.10
+    town_radius_km: float = 15.0
+    region_radius_km: float = 150.0
+
+
+@dataclass(frozen=True)
+class LabelSpec:
+    """A folder label and the text prompts that describe it to the zero-shot model."""
+
+    name: str
+    prompts: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Settings:
     scan: ScanSettings = field(default_factory=ScanSettings)
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
@@ -100,7 +118,8 @@ class Settings:
     export: ExportSettings = field(default_factory=ExportSettings)
     visual: VisualSettings = field(default_factory=VisualSettings)
     grouping: GroupingSettings = field(default_factory=GroupingSettings)
-    labels: tuple[str, ...] = ()
+    naming: NamingSettings = field(default_factory=NamingSettings)
+    labels: tuple[LabelSpec, ...] = ()
 
 
 _SECTIONS = {
@@ -112,6 +131,7 @@ _SECTIONS = {
     "export": ExportSettings,
     "visual": VisualSettings,
     "grouping": GroupingSettings,
+    "naming": NamingSettings,
 }
 
 
@@ -120,14 +140,33 @@ def _read_default_toml() -> dict[str, Any]:
     return tomllib.loads(text)
 
 
-def read_labels(path: Path | None = None) -> tuple[str, ...]:
-    """Read a label list: one label per line, ``#`` starts a comment."""
+def parse_label(line: str) -> LabelSpec | None:
+    """``Label: prompt; prompt`` or a bare ``label`` (prompt "a photo of a label")."""
+    line = line.strip()
+    if not line or line.startswith("#"):
+        return None
+    name, _, rest = line.partition(":")
+    name = name.strip()
+    prompts = tuple(p.strip() for p in rest.split(";") if p.strip())
+    if not name:
+        return None
+    return LabelSpec(name, prompts or (f"a photo of {name}",))
+
+
+def read_labels(path: Path | None = None) -> tuple[LabelSpec, ...]:
+    """Read the label list: one label per line, ``#`` starts a comment."""
     if path is not None and path.is_file():
         text = path.read_text("utf-8")
     else:
         text = resources.files("photo_sorter.config").joinpath("labels.txt").read_text("utf-8")
-    labels = [line.strip() for line in text.splitlines()]
-    return tuple(label for label in labels if label and not label.startswith("#"))
+    specs = [parse_label(line) for line in text.splitlines()]
+    seen: set[str] = set()
+    unique = []
+    for spec in specs:
+        if spec and spec.name.casefold() not in seen:
+            seen.add(spec.name.casefold())
+            unique.append(spec)
+    return tuple(unique)
 
 
 def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:

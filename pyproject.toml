@@ -48,6 +48,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "photo_sorter.config" = ["*.toml", "*.txt"]
+"photo_sorter.data" = ["*.gz", "*.json"]
 
 [tool.ruff]
 line-length = 100

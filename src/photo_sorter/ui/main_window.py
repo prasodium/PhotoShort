@@ -166,6 +166,7 @@ class MainWindow(QMainWindow):
         self.visual_worker: VisualWorker | None = None
         self.vision_models = None  # loaded once per session
         self.features: dict | None = None
+        self.label_space = None  # folder labels from the visual stage (step 4)
         self.qsettings = QSettings(APP_ID, APP_ID)
         self.thumbs = ThumbnailLoader(self)
         self.setWindowTitle(APP_NAME)
@@ -338,6 +339,7 @@ class MainWindow(QMainWindow):
         self.problem_model.set_rows(problems)
         self.problem_view.resizeColumnsToContents()
         self.features = None
+        self.label_space = None
         self.duplicates.set_data(result.duplicate_sets, records)
         self._regroup()
         if not result.cancelled and self.visual_action.isChecked():
@@ -359,8 +361,9 @@ class MainWindow(QMainWindow):
             self.export_action.setEnabled(False)
             return
         self.grouping = group_photos(
-            self.result.records, self.result.duplicate_sets, self.settings, self.features
-        )
+            self.result.records, self.result.duplicate_sets, self.settings, self.features,
+            self.label_space,
+        )  # fmt: skip
         self.groups.set_data(self.result, self.grouping)
         self.export_action.setEnabled(True)
 
@@ -418,6 +421,7 @@ class MainWindow(QMainWindow):
             self.progress.setFormat("Visual step cancelled: grouping by time and place only")
             return
         self.features = visual.features
+        self.label_space = visual.labels
         self.result.duplicate_sets = visual.duplicate_sets
         self.duplicates.set_data(visual.duplicate_sets, self.result.record_by_path())
         self.record_model.set_records(self.result.records, label_by_path(visual.duplicate_sets))
@@ -442,6 +446,7 @@ class MainWindow(QMainWindow):
             self.start_visual()
         elif not on and self.features is not None:
             self.features = None
+            self.label_space = None
             self._regroup()
 
     def _on_duplicates_deleted(self, deletion) -> None:

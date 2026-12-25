@@ -1,10 +1,14 @@
-# One folder label per line. Edit freely; lines starting with # are ignored.
-tour
-trek
-academic
-college event
-family function
-short visit
-food
-nature
-temple
+# Folder labels, one per line:   Label: prompt; prompt; ...
+# The prompts describe the label to the AI model (zero-shot, runs on your computer).
+# A bare line such as "Beach" uses the prompt "a photo of Beach".
+# Edit freely; lines starting with # are ignored. When no label fits well, the folder
+# label is "Other".
+Tour: a tourist at a famous landmark; sightseeing in a city; a historic monument visited by tourists
+Trek: hiking on a mountain trail; trekkers with backpacks in the mountains; a mountain landscape on a hike
+Academic: a classroom or lecture hall; a university campus building; students at a seminar or conference
+College Event: a college festival on stage; students at a campus celebration; a cultural programme at a college
+Family Function: a family gathering at home; a wedding ceremony; a birthday party with family
+Short Visit: a quick stop at a roadside place; a visit to a friend's house; a casual outing in town
+Food: a plate of food; a meal on a restaurant table; street food
+Nature: a landscape with trees and sky; a lake or river in nature; a beach and the sea
+Temple: a Hindu temple; a Buddhist stupa or monastery; people praying at a shrine

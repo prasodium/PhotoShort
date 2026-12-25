@@ -19,6 +19,7 @@ Stages (visual stages run only when ``features`` are given, from step 3 on):
    event only when visual similarity is high and clearly better than the runner-up (the
    time and GPS terms are dropped, so the bar is higher). The rest are clustered by the
    combined distance with HDBSCAN; HDBSCAN noise goes to ``_Review``.
+8. Folder names from place (offline GPS lookup) and label (zero-shot): see ``naming``.
 
 Times are local wall-clock times, because most photos carry no time zone.
 """
@@ -43,6 +44,7 @@ from photo_sorter.core.models import (
     Group,
     GroupingResult,
     GroupKind,
+    LabelSpace,
     PhotoRecord,
     TimeSource,
     Trip,
@@ -423,8 +425,13 @@ def group_photos(
     duplicate_sets: Sequence[DuplicateSet],
     settings: Settings,
     features: Features | None = None,
+    labels: LabelSpace | None = None,
 ) -> GroupingResult:
-    """Group photos. Pure function: reads records and features, writes nothing."""
+    """Group and name photos. Pure function: reads records and features, writes nothing.
+
+    ``labels`` (from the visual stage) gives folder labels; without it names carry only
+    date and place.
+    """
     ev, tr = settings.events, settings.trips
     result = GroupingResult()
     assignments = result.assignments
@@ -565,6 +572,7 @@ def group_photos(
             next(t for t in trips.values() if t.id == group.trip_id).event_ids.append(group.id)
     result.groups = groups
     result.trips = list(trips.values())
+    naming.name_groups(result, records, settings, features, labels)
     return result
 
 

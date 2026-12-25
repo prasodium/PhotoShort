@@ -208,6 +208,9 @@ class Group:
     gps_count: int = 0
     trip_id: str | None = None
     reason: str = ""  # why these photos are together
+    place: str | None = None  # from GPS (step 4); None when unknown, never guessed
+    label: str | None = None  # zero-shot label (step 4); "Other" when unsure
+    name_reason: str = ""  # how the place and label were chosen
 
 
 @dataclass
@@ -220,6 +223,9 @@ class Trip:
     start: datetime
     end: datetime
     reason: str = ""
+    place: str | None = None
+    label: str | None = None
+    name_reason: str = ""
 
 
 @dataclass
@@ -245,3 +251,16 @@ class VisualFeatures:
     clothing: Any = None  # np.ndarray or None: people-only embedding (optional signal)
     nonphoto: str = "photo"  # photo, document, receipt, meme or screenshot
     nonphoto_prob: float = 0.0
+
+
+@dataclass(frozen=True)
+class LabelSpace:
+    """Folder labels as text embeddings (step 4), computed in ``ml`` and used in ``core``.
+
+    ``vectors`` holds one unit vector per label (the mean of its prompts), in the same
+    space as ``VisualFeatures.raw``.
+    """
+
+    names: tuple[str, ...]
+    vectors: Any  # np.ndarray, shape (labels, dim)
+    scale: float = 100.0  # softmax temperature (the model's logit scale)

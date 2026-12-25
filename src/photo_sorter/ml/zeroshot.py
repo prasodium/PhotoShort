@@ -6,6 +6,8 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
+from photo_sorter.config import LabelSpec
+from photo_sorter.core.models import LabelSpace
 from photo_sorter.ml.embedder import Embedder
 
 # Non-photo classes get their own folders. "photo" absorbs everything else.
@@ -66,3 +68,18 @@ class ZeroShotClassifier:
         probs = self.probabilities(image_vectors)
         best = probs.argmax(axis=1)
         return [(self.names[i], float(probs[row, i])) for row, i in enumerate(best)]
+
+
+def build_label_space(embedder: Embedder, labels: Sequence[LabelSpec]) -> LabelSpace | None:
+    """Embed the folder-label prompts once. None if the model has no text encoder."""
+    if not embedder.has_text or not labels:
+        return None
+    vectors = []
+    for spec in labels:
+        mean = embedder.embed_texts(list(spec.prompts)).mean(axis=0)
+        vectors.append(mean / np.linalg.norm(mean))
+    return LabelSpace(
+        names=tuple(spec.name for spec in labels),
+        vectors=np.stack(vectors).astype(np.float32),
+        scale=float(getattr(embedder, "logit_scale", 100.0)),
+    )

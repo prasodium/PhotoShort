@@ -68,13 +68,13 @@ def run_scan(args: argparse.Namespace) -> int:
 
 
 def _visual(analysis, settings, args):
-    """Run step 3 unless disabled. Returns the features, or None without them."""
+    """Run step 3 unless disabled. Returns (features, label space), or (None, None)."""
     from dataclasses import replace
 
     from photo_sorter.core import paths
 
     if args.no_visual or not settings.visual.enabled:
-        return None
+        return None, None
     settings = replace(settings, visual=replace(settings.visual, device=args.device))
     from photo_sorter.ml.pipeline import run_visual_stage
 
@@ -86,7 +86,7 @@ def _visual(analysis, settings, args):
           f"{run.device} ({run.cache_hits} cached); {visual.vetoed_pairs} pHash matches "
           "rejected by embeddings.")  # fmt: skip
     analysis.duplicate_sets = visual.duplicate_sets
-    return visual.features
+    return visual.features, visual.labels
 
 
 def run_evaluate(args: argparse.Namespace) -> int:
@@ -113,14 +113,19 @@ def run_evaluate(args: argparse.Namespace) -> int:
     labels = [truth[p] for p in paths_]
     print(f"{len(paths_)} labelled photos found of {len(truth)} in {args.labels}")
     time_gps = group_photos(analysis.records, analysis.duplicate_sets, settings)
-    features = _visual(analysis, settings, args)
+    features, label_space = _visual(analysis, settings, args)
     print(TABLE_HEADER)
     print(score("Time and GPS only", labels, predicted_labels(time_gps, paths_)).row())
     if features:
         visual = visual_only_grouping(analysis.records, features, settings)
         print(score("Embeddings only", labels, predicted_labels(visual, paths_)).row())
-        combined = group_photos(analysis.records, analysis.duplicate_sets, settings, features)
+        combined = group_photos(
+            analysis.records, analysis.duplicate_sets, settings, features, label_space
+        )
         print(score("Combined", labels, predicted_labels(combined, paths_)).row())
+        print("\nFolder names (combined):")
+        for group in combined.groups:
+            print(f"  {group.folder:55} {len(group.paths):3}  {group.name_reason}")
     return 0
 
 
@@ -137,8 +142,10 @@ def run_export(args: argparse.Namespace) -> int:
     settings = _settings()
     cache = None if args.no_cache else AnalysisCache(paths.analysis_cache_file())
     analysis = analyze_folder(args.folder, settings, cache=cache)
-    features = _visual(analysis, settings, args)
-    grouping = group_photos(analysis.records, analysis.duplicate_sets, settings, features)
+    features, label_space = _visual(analysis, settings, args)
+    grouping = group_photos(
+        analysis.records, analysis.duplicate_sets, settings, features, label_space
+    )
     export_settings = settings.export
     if args.keep_exact_copies:
         export_settings = replace(export_settings, skip_extra_exact_copies=False)
