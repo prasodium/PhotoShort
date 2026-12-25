@@ -68,7 +68,14 @@ These are enforced in code and covered by tests:
 
 Download the installer for your system from the
 [latest release](https://github.com/prasodium/PhotoShort/releases/latest): a `.dmg` for macOS (Apple
-silicon), a setup `.exe` or `.zip` for Windows, or a `.tar.gz` for Linux. To run from source instead:
+silicon), a setup `.exe` or `.zip` for Windows, or a `.tar.gz` for Linux.
+
+The installers are not code-signed yet. On macOS the first start shows "Apple could not verify
+Photo Sorter": choose Done, then in System Settings, Privacy and Security, click **Open Anyway**
+next to Photo Sorter. On Windows, SmartScreen may warn: choose More info, then Run anyway. You can
+check a download against `SHA256SUMS.txt` in the release.
+
+To run from source instead:
 
 ```bash
 git clone https://github.com/prasodium/PhotoShort.git
