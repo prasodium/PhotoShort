@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Never commit personal photos, their metadata, reports or thumbnails
+/photos/
+/output/
+/demo_output/
+*.manifest.json
+metadata_report*.csv
+metadata_report*.json
+/local/

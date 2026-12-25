@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "photo-sorter"
+version = "0.1.0"
+description = "Local, private AI photo sorter: groups a folder of mixed photos into trips, events and places."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11,<3.14"
+authors = [{ name = "Photo Sorter contributors" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Environment :: X11 Applications :: Qt",
+  "Topic :: Multimedia :: Graphics",
+]
+# Pinned so builds are reproducible. Bump deliberately and re-run the test suite.
+dependencies = [
+  "PySide6-Essentials==6.12.1",
+  "Pillow==13.0.0",
+  "pillow-heif==1.9.0",
+  "numpy==2.5.5",
+  "opencv-python-headless==5.1.0.95",
+  "Send2Trash==2.2.0",
+  "platformdirs==4.16.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==9.2.0",
+  "ruff==0.17.8",
+]
+
+[project.scripts]
+photo-sorter = "photo_sorter.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"photo_sorter.config" = ["*.toml", "*.txt"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "TID", "BLE"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+# Architecture rule (core and ml never import ui or Qt) is enforced by tests/test_architecture.py.
+
+[tool.ruff.lint.per-file-ignores]
+"src/photo_sorter/ui/**" = ["N802"]  # Qt overrides use camelCase names
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

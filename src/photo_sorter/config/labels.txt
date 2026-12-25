@@ -1,0 +1,10 @@
+# One folder label per line. Edit freely; lines starting with # are ignored.
+tour
+trek
+academic
+college event
+family function
+short visit
+food
+nature
+temple

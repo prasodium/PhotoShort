@@ -1,0 +1,102 @@
+"""Load settings: packaged defaults merged with an optional per-user TOML file."""
+
+from __future__ import annotations
+
+import logging
+import tomllib
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ScanSettings:
+    skip_hidden: bool = True
+    follow_symlinks: bool = False
+
+
+@dataclass(frozen=True)
+class AnalysisSettings:
+    workers: int = 0
+    max_image_pixels: int = 250_000_000
+
+
+@dataclass(frozen=True)
+class DuplicateSettings:
+    phash_max_distance: int = 6
+    min_phash_contrast: float = 8.0
+    sharpness_max_side: int = 1024
+
+
+@dataclass(frozen=True)
+class EventSettings:
+    gap_hours: float = 6.0
+    gap_km: float = 25.0
+
+
+@dataclass(frozen=True)
+class Settings:
+    scan: ScanSettings = field(default_factory=ScanSettings)
+    analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
+    duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
+    events: EventSettings = field(default_factory=EventSettings)
+    labels: tuple[str, ...] = ()
+
+
+_SECTIONS = {
+    "scan": ScanSettings,
+    "analysis": AnalysisSettings,
+    "duplicates": DuplicateSettings,
+    "events": EventSettings,
+}
+
+
+def _read_default_toml() -> dict[str, Any]:
+    text = resources.files("photo_sorter.config").joinpath("default_config.toml").read_text("utf-8")
+    return tomllib.loads(text)
+
+
+def read_labels(path: Path | None = None) -> tuple[str, ...]:
+    """Read a label list: one label per line, ``#`` starts a comment."""
+    if path is not None and path.is_file():
+        text = path.read_text("utf-8")
+    else:
+        text = resources.files("photo_sorter.config").joinpath("labels.txt").read_text("utf-8")
+    labels = [line.strip() for line in text.splitlines()]
+    return tuple(label for label in labels if label and not label.startswith("#"))
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = {k: dict(v) if isinstance(v, dict) else v for k, v in base.items()}
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key].update(value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def load_settings(user_config: Path | None = None, user_labels: Path | None = None) -> Settings:
+    """Return settings from the packaged defaults, overridden by ``user_config`` if it exists.
+
+    Unknown keys are logged and ignored so an old config file never stops the app.
+    """
+    data = _read_default_toml()
+    if user_config is not None and user_config.is_file():
+        try:
+            data = _merge(data, tomllib.loads(user_config.read_text("utf-8")))
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            log.warning("Ignoring unreadable config %s: %s", user_config, exc)
+
+    sections: dict[str, Any] = {}
+    for name, cls in _SECTIONS.items():
+        values = data.get(name, {})
+        known = set(cls.__dataclass_fields__)
+        unknown = set(values) - known
+        if unknown:
+            log.warning("Unknown keys in [%s] ignored: %s", name, ", ".join(sorted(unknown)))
+        sections[name] = cls(**{k: v for k, v in values.items() if k in known})
+    return Settings(**sections, labels=read_labels(user_labels))

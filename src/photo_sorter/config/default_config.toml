@@ -1,0 +1,21 @@
+# Photo Sorter defaults. Copy any section to your user config file to override it
+# (the app shows the file location under Help -> About).
+# All numbers are starting values to tune, not proven settings.
+
+[scan]
+skip_hidden = true          # skip dot-files, macOS "._" resource files and hidden folders
+follow_symlinks = false
+
+[analysis]
+workers = 0                 # 0 = one per CPU core
+max_image_pixels = 250_000_000
+
+[duplicates]
+phash_max_distance = 6      # Hamming distance out of 64 bits
+min_phash_contrast = 8.0    # grey-level std below this = flat image, pHash not trusted
+sharpness_max_side = 1024   # images are resized to this before the Laplacian
+
+# Used from step 2 on.
+[events]
+gap_hours = 6
+gap_km = 25
